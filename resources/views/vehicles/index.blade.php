@@ -1,0 +1,4 @@
+@extends('layouts.app')
+@section('title','Phương tiện | Smart Parking')
+@section('page-title','Phương tiện')
+@section('content')<div class="welcome"><div><h1>Phương tiện</h1><p>Tra cứu danh sách phương tiện đã đăng ký.</p></div></div><div class="panel"><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Biển số</th><th>Loại</th><th>Hãng</th><th>Màu</th><th>Chủ xe</th><th>SĐT</th></tr></thead><tbody>@forelse($vehicles as $v)<tr><td><strong>{{ $v->plate_number }}</strong></td><td>{{ $v->vehicle_type }}</td><td>{{ $v->brand ?? '—' }}</td><td>{{ $v->color ?? '—' }}</td><td>{{ $v->owner_name ?? '—' }}</td><td>{{ $v->phone ?? '—' }}</td></tr>@empty<tr><td colspan="6" class="text-center text-muted py-4">Chưa có phương tiện.</td></tr>@endforelse</tbody></table></div>{{ $vehicles->links() }}</div>@endsection
