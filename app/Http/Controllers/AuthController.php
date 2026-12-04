@@ -2,16 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Frontend;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Inertia\Inertia;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response;
 
 class AuthController extends Controller
 {
     public function show(): Response
     {
-        return Inertia::render('Auth/Login');
+        return Frontend::render('Auth/Login');
     }
 
     public function login(Request $request)

@@ -12,7 +12,7 @@ export function resolveTheme(mode, systemDark) {
     return mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
 }
 
-// The store is independent of React so OS/storage changes share the same behavior.
+// Shared theme state for OS changes, user preferences and other browser tabs.
 export function createThemeStore(targetWindow, root) {
     const media = targetWindow.matchMedia('(prefers-color-scheme: dark)');
     const initialMode = readTheme(targetWindow);

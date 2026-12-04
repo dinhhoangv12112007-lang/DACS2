@@ -5,10 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\ParkingSession;
 use App\Models\ParkingSlot;
 use App\Models\Vehicle;
+use App\Support\Frontend;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Inertia\Inertia;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response;
 
 class ParkingSessionController extends Controller
 {
@@ -51,7 +51,7 @@ class ParkingSessionController extends Controller
             ];
         });
 
-        return Inertia::render('Sessions/Index', [
+        return Frontend::render('Sessions/Index', [
             'sessions' => $sessions,
             'availableSlots' => ParkingSlot::where('status', 'AVAILABLE')
                 ->orderBy('code')
@@ -116,7 +116,7 @@ class ParkingSessionController extends Controller
         $session->load(['vehicle', 'slot']);
         $fee = $this->calculateFee($session);
 
-        return Inertia::render('Sessions/Exit', [
+        return Frontend::render('Sessions/Exit', [
             'session' => [
                 'id' => $session->id,
                 'entry_at' => $session->entry_at->toIso8601String(),
@@ -153,7 +153,7 @@ class ParkingSessionController extends Controller
 
             return redirect()
                 ->route('payments.index')
-                ->with('success', 'Đã cho xe ' . ($lockedSession->vehicle->plate_number ?? '') . ' ra bãi. Phí cần thu: ' . number_format($fee) . ' VNĐ.');
+                ->with('success', 'Đã cho xe '.($lockedSession->vehicle->plate_number ?? '').' ra bãi. Phí cần thu: '.number_format($fee).' VNĐ.');
         });
     }
 
@@ -177,7 +177,7 @@ class ParkingSessionController extends Controller
 
             $lockedSession->slot->update(['status' => 'AVAILABLE']);
 
-            return back()->with('success', 'Đã hủy phiên xe ' . ($lockedSession->vehicle->plate_number ?? '') . ' và giải phóng vị trí ' . $lockedSession->slot->code . '.');
+            return back()->with('success', 'Đã hủy phiên xe '.($lockedSession->vehicle->plate_number ?? '').' và giải phóng vị trí '.$lockedSession->slot->code.'.');
         });
     }
 
@@ -205,7 +205,7 @@ class ParkingSessionController extends Controller
 
             return redirect()
                 ->route('payments.index')
-                ->with('success', 'Đã lập biên bản mất vé cho xe ' . ($lockedSession->vehicle->plate_number ?? '') . '. Tổng phí (gồm phụ thu mất vé): ' . number_format($totalFee) . ' VNĐ.');
+                ->with('success', 'Đã lập biên bản mất vé cho xe '.($lockedSession->vehicle->plate_number ?? '').'. Tổng phí (gồm phụ thu mất vé): '.number_format($totalFee).' VNĐ.');
         });
     }
 

@@ -2,12 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\ParkingSession;
 use App\Models\ParkingSlot;
+use App\Support\Frontend;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response;
 
 class ParkingSlotController extends Controller
 {
@@ -78,7 +77,7 @@ class ParkingSlotController extends Controller
 
         $floors = ParkingSlot::query()->distinct()->orderBy('floor')->pluck('floor');
 
-        return Inertia::render('ParkingSlots/Index', [
+        return Frontend::render('ParkingSlots/Index', [
             'slots' => $slots,
             'floors' => $floors,
             'summary' => [
@@ -108,6 +107,6 @@ class ParkingSlotController extends Controller
 
         $parkingSlot->update($data);
 
-        return back()->with('success', 'Đã cập nhật trạng thái vị trí ' . $parkingSlot->code . '.');
+        return back()->with('success', 'Đã cập nhật trạng thái vị trí '.$parkingSlot->code.'.');
     }
 }

@@ -4,10 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\ParkingSession;
 use App\Models\Payment;
+use App\Support\Frontend;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Inertia\Inertia;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PaymentController extends Controller
@@ -41,7 +41,7 @@ class PaymentController extends Controller
             ->whereDoesntHave('payment')
             ->sum('fee');
 
-        return Inertia::render('Payments/Index', [
+        return Frontend::render('Payments/Index', [
             'sessions' => $pendingSessions,
             'payments' => $payments,
             'summary' => [
@@ -79,7 +79,7 @@ class PaymentController extends Controller
                 'user_id' => $request->user()->id,
             ]);
 
-            return back()->with('success', 'Đã thu ' . number_format($lockedSession->fee) . ' VNĐ cho xe ' . ($lockedSession->vehicle->plate_number ?? '') . '.');
+            return back()->with('success', 'Đã thu '.number_format($lockedSession->fee).' VNĐ cho xe '.($lockedSession->vehicle->plate_number ?? '').'.');
         });
     }
 
@@ -93,7 +93,7 @@ class PaymentController extends Controller
             )
             ->get();
 
-        $filename = 'bao-cao-thanh-toan-' . now()->format('Ymd-His') . '.csv';
+        $filename = 'bao-cao-thanh-toan-'.now()->format('Ymd-His').'.csv';
 
         return response()->streamDownload(function () use ($payments) {
             $handle = fopen('php://output', 'w');

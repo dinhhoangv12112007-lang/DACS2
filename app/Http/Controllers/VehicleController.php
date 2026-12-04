@@ -3,9 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Vehicle;
+use App\Support\Frontend;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response;
 
 class VehicleController extends Controller
 {
@@ -29,7 +29,7 @@ class VehicleController extends Controller
             });
         }
 
-        return Inertia::render('Vehicles/Index', [
+        return Frontend::render('Vehicles/Index', [
             'vehicles' => $query->paginate(20)->withQueryString(),
             'filters' => $request->only(['vehicle_type', 'search']),
         ]);

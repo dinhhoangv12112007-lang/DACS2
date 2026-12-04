@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { createThemeStore, THEME_KEY } from '../../resources/js/lib/theme.js';
+import { createThemeStore, THEME_KEY } from '../../public/js/theme.js';
 
 function environment({ stored, dark = false, blocked = false } = {}) {
     const storage = new Map(stored === undefined ? [] : [[THEME_KEY, stored]]);
@@ -85,9 +85,8 @@ test('invalid stored values and blocked storage fall back safely; toggling still
     }
 });
 
-test('inline bootstrap applies the correct theme before React for all preferences', () => {
-    const blade = readFileSync(new URL('../../resources/views/app.blade.php', import.meta.url), 'utf8');
-    const script = blade.match(/<script>([\s\S]*?)<\/script>/)[1];
+test('inline bootstrap applies the correct theme before the application for all preferences', () => {
+    const script = readFileSync(new URL('../../public/js/theme-init.js', import.meta.url), 'utf8');
     for (const settings of [{ dark: true }, { stored: 'light', dark: true }, { stored: 'dark' }, { stored: 'system', dark: true }, { stored: 'bad' }, { blocked: true, dark: true }]) {
         const env = environment(settings);
         vm.runInNewContext(script, { window: env.window, document: { documentElement: env.root }, localStorage: env.localStorage });
@@ -103,7 +102,7 @@ function luminance(hex) {
 }
 
 test('normal text and semantic status/button token pairs meet AA in both themes', () => {
-    const css = readFileSync(new URL('../../resources/css/app.css', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('../../public/css/app.css', import.meta.url), 'utf8');
     const tokens = (selector) => Object.fromEntries([...css.match(new RegExp(`${selector} \\{([\\s\\S]*?)\\n\\}`))[1].matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/g)].map((match) => [match[1], match[2]]));
     const light = tokens(':root');
     const dark = { ...light, ...tokens('\\.dark') };

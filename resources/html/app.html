@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="">
+    <meta name="color-scheme" content="light dark">
+    <title>SmartParking</title>
+    <script src="/js/theme-init.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Chuyển đến nội dung chính</a>
+    <div id="app"><main class="boot-state"><div class="brand-mark">P</div><h1>SmartParking</h1><p>Đang mở không gian làm việc…</p></main></div>
+    <noscript><p class="boot-error">Vui lòng bật JavaScript để sử dụng giao diện quản lý bãi đỗ xe.</p></noscript>
+    <dialog id="app-dialog" class="modal" aria-labelledby="modal-title"></dialog>
+    <dialog id="confirm-dialog" class="modal modal-small" aria-labelledby="confirm-title"></dialog>
+    <dialog id="print-dialog" class="modal modal-small" aria-labelledby="print-title"></dialog>
+    <dialog id="command-dialog" class="modal command-modal" aria-labelledby="command-title"></dialog>
+    <dialog id="nav-dialog" class="drawer" aria-label="Điều hướng trên thiết bị di động"></dialog>
+    <div id="toast-region" class="toast-region" aria-label="Thông báo"></div>
+    <script id="page-data" type="application/json">__PAGE_DATA__</script>
+    <script type="module" src="/js/app.js"></script>
+</body>
+</html>

@@ -6,9 +6,9 @@ use App\Models\ParkingSession;
 use App\Models\ParkingSlot;
 use App\Models\Payment;
 use App\Models\Vehicle;
+use App\Support\Frontend;
 use Illuminate\Support\Carbon;
-use Inertia\Inertia;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response;
 
 class DashboardController extends Controller
 {
@@ -48,7 +48,7 @@ class DashboardController extends Controller
             ];
         })->values();
 
-        return Inertia::render('Dashboard/Index', [
+        return Frontend::render('Dashboard/Index', [
             'stats' => [
                 'totalSlots' => (int) $countsByStatus->sum(),
                 'available' => (int) ($countsByStatus['AVAILABLE'] ?? 0),
