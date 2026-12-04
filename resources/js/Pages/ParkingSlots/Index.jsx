@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
-import { Bike, Car, Clock, Search, Wrench, Zap } from 'lucide-react';
+import { AlertTriangle, Bike, Car, Clock, Layers, Printer, Search, Trash2, Wrench, Zap } from 'lucide-react';
+import { TicketPrintDialog } from '@/Components/TicketPrintDialog';
 import AppLayout from '@/Layouts/AppLayout';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -27,23 +28,23 @@ import { cn } from '@/lib/utils';
 
 const STATUS_STYLE = {
     AVAILABLE: {
-        card: 'border-emerald-200 bg-emerald-50/60 hover:border-emerald-400 hover:bg-emerald-50',
+        card: 'border-emerald-200 bg-emerald-50/70 hover:border-emerald-400 hover:bg-emerald-50 dark:border-emerald-900/70 dark:bg-emerald-950/40 dark:hover:border-emerald-600',
         badge: 'success',
     },
     OCCUPIED: {
-        card: 'border-rose-200 bg-rose-50/70 hover:border-rose-400 hover:bg-rose-50',
+        card: 'border-rose-200 bg-rose-50/80 hover:border-rose-400 hover:bg-rose-50 dark:border-rose-900/70 dark:bg-rose-950/40 dark:hover:border-rose-600',
         badge: 'destructive',
     },
     RESERVED: {
-        card: 'border-amber-200 bg-amber-50/70 hover:border-amber-400 hover:bg-amber-50',
+        card: 'border-amber-200 bg-amber-50/80 hover:border-amber-400 hover:bg-amber-50 dark:border-amber-900/70 dark:bg-amber-950/40 dark:hover:border-amber-600',
         badge: 'warning',
     },
     MAINTENANCE: {
-        card: 'border-slate-200 bg-slate-100/80 hover:border-slate-400',
+        card: 'border-slate-200 bg-slate-100/80 hover:border-slate-400 dark:border-slate-800 dark:bg-slate-900/80',
         badge: 'muted',
     },
     BLOCKED: {
-        card: 'border-slate-300 bg-slate-200/70 hover:border-slate-400',
+        card: 'border-slate-300 bg-slate-200/70 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800/80',
         badge: 'muted',
     },
 };
@@ -60,6 +61,14 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
 
     const [search, setSearch] = useState(filters?.search || '');
     const [selectedSlot, setSelectedSlot] = useState(null);
+    const [ticketData, setTicketData] = useState(null);
+    const [, setTick] = useState(0);
+
+    // Live ticker every 30s so parked durations stay fresh
+    useEffect(() => {
+        const timer = setInterval(() => setTick((t) => t + 1), 30000);
+        return () => clearInterval(timer);
+    }, []);
 
     const entryForm = useForm({
         plate_number: '',
@@ -72,6 +81,16 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
     const statusForm = useForm({
         status: 'AVAILABLE',
     });
+
+    const groupedByZone = useMemo(() => {
+        const groups = {};
+        slots.forEach((slot) => {
+            const key = `Tầng ${slot.floor} · Khu ${slot.zone}`;
+            if (!groups[key]) groups[key] = [];
+            groups[key].push(slot);
+        });
+        return Object.entries(groups);
+    }, [slots]);
 
     const applyFilter = (nextFilters) => {
         router.get(
@@ -110,13 +129,19 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
 
     const submitQuickExit = () => {
         if (!selectedSlot?.active_session) return;
-        router.post(
-            `/sessions/${selectedSlot.active_session.id}/exit`,
-            {},
-            {
-                onSuccess: () => setSelectedSlot(null),
-            }
-        );
+        router.post(`/sessions/${selectedSlot.active_session.id}/exit`, {}, { onSuccess: () => setSelectedSlot(null) });
+    };
+
+    const submitCancelSession = () => {
+        if (!selectedSlot?.active_session) return;
+        if (!window.confirm(`Hủy phiên xe ${selectedSlot.active_session.vehicle.plate_number} và giải phóng ô ${selectedSlot.code}?`)) return;
+        router.post(`/sessions/${selectedSlot.active_session.id}/cancel`, {}, { onSuccess: () => setSelectedSlot(null) });
+    };
+
+    const submitLostTicket = () => {
+        if (!selectedSlot?.active_session) return;
+        if (!window.confirm(`Xác nhận MẤT VÉ cho xe ${selectedSlot.active_session.vehicle.plate_number} (phụ thu 50.000 VNĐ)?`)) return;
+        router.post(`/sessions/${selectedSlot.active_session.id}/lost-ticket`, {}, { onSuccess: () => setSelectedSlot(null) });
     };
 
     const submitStatusChange = (e) => {
@@ -128,19 +153,21 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
         });
     };
 
+    const occupancyPct = summary.total > 0 ? Math.round((summary.occupied / summary.total) * 100) : 0;
+
     return (
         <AppLayout
             title="Sơ đồ bãi đỗ tương tác"
-            subtitle="Bấm trực tiếp vào ô trống để cho xe vào, hoặc ô đang đỗ để xem chi tiết & cho xe ra"
+            subtitle="Bấm trực tiếp vào ô trống để cho xe vào, hoặc ô đang đỗ để xem chi tiết & xử lý xe ra"
         >
             {/* Quick summary chips */}
-            <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
                 {[
                     { key: 'ALL', label: 'Tất cả vị trí', count: summary.total, tone: 'text-foreground' },
-                    { key: 'AVAILABLE', label: 'Đang trống', count: summary.available, tone: 'text-emerald-600' },
-                    { key: 'OCCUPIED', label: 'Có xe', count: summary.occupied, tone: 'text-rose-600' },
-                    { key: 'RESERVED', label: 'Đặt trước', count: summary.reserved, tone: 'text-amber-600' },
-                    { key: 'MAINTENANCE', label: 'Bảo trì / khóa', count: summary.maintenance, tone: 'text-slate-600' },
+                    { key: 'AVAILABLE', label: 'Đang trống', count: summary.available, tone: 'text-emerald-600 dark:text-emerald-400' },
+                    { key: 'OCCUPIED', label: 'Có xe', count: summary.occupied, tone: 'text-rose-600 dark:text-rose-400' },
+                    { key: 'RESERVED', label: 'Đặt trước', count: summary.reserved, tone: 'text-amber-600 dark:text-amber-400' },
+                    { key: 'MAINTENANCE', label: 'Bảo trì / khóa', count: summary.maintenance, tone: 'text-muted-foreground' },
                 ].map((item) => {
                     const active = (filters?.status || 'ALL') === item.key;
                     return (
@@ -149,7 +176,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                             type="button"
                             onClick={() => applyFilter({ status: item.key })}
                             className={cn(
-                                'rounded-xl border bg-card p-3.5 text-left transition-all hover:shadow-xs',
+                                'rounded-xl border bg-card p-3.5 text-left transition-all hover:shadow-xs cursor-pointer',
                                 active ? 'border-primary ring-1 ring-primary' : 'border-border'
                             )}
                         >
@@ -160,8 +187,43 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                 })}
             </div>
 
-            {/* Filter Toolbar */}
-            <Card className="mb-5">
+            {/* Floor Tabs + Live Capacity Strip */}
+            <div className="mb-4 flex flex-col gap-3 rounded-xl border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                        <Layers className="h-3.5 w-3.5" />
+                        Tầng:
+                    </span>
+                    <Button
+                        size="sm"
+                        variant={(filters?.floor || 'ALL') === 'ALL' ? 'default' : 'outline'}
+                        onClick={() => applyFilter({ floor: 'ALL' })}
+                    >
+                        Tất cả
+                    </Button>
+                    {floors.map((floor) => (
+                        <Button
+                            key={floor}
+                            size="sm"
+                            variant={filters?.floor === floor ? 'default' : 'outline'}
+                            onClick={() => applyFilter({ floor })}
+                        >
+                            Tầng {floor}
+                        </Button>
+                    ))}
+                </div>
+
+                <div className="flex items-center gap-3 text-xs">
+                    <span className="text-muted-foreground">Công suất đang dùng:</span>
+                    <div className="h-2 w-28 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full bg-rose-500" style={{ width: `${occupancyPct}%` }} />
+                    </div>
+                    <span className="font-semibold tabular-nums">{occupancyPct}%</span>
+                </div>
+            </div>
+
+            {/* Search & Vehicle Type Toolbar */}
+            <Card className="mb-6">
                 <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
                     <form
                         className="relative flex-1"
@@ -181,20 +243,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
 
                     <div className="flex flex-wrap gap-2">
                         <Select
-                            className="w-36"
-                            value={filters?.floor || 'ALL'}
-                            onChange={(e) => applyFilter({ floor: e.target.value })}
-                        >
-                            <option value="ALL">Mọi tầng</option>
-                            {floors.map((floor) => (
-                                <option key={floor} value={floor}>
-                                    Tầng {floor}
-                                </option>
-                            ))}
-                        </Select>
-
-                        <Select
-                            className="w-36"
+                            className="w-40"
                             value={filters?.vehicle_type || 'ALL'}
                             onChange={(e) => applyFilter({ vehicle_type: e.target.value })}
                         >
@@ -222,59 +271,82 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                 </CardContent>
             </Card>
 
-            {/* Interactive Slot Grid */}
-            {slots.length === 0 ? (
+            {/* Zone-grouped Interactive Parking Map */}
+            {groupedByZone.length === 0 ? (
                 <Card>
                     <CardContent className="py-12 text-center text-sm text-muted-foreground">
                         Không tìm thấy vị trí đỗ phù hợp với bộ lọc hiện tại.
                     </CardContent>
                 </Card>
             ) : (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-                    {slots.map((slot) => {
-                        const style = STATUS_STYLE[slot.status] || STATUS_STYLE.MAINTENANCE;
+                <div className="space-y-6">
+                    {groupedByZone.map(([zoneTitle, zoneSlots]) => {
+                        const freeCount = zoneSlots.filter((s) => s.status === 'AVAILABLE').length;
                         return (
-                            <button
-                                key={slot.id}
-                                type="button"
-                                onClick={() => openSlotModal(slot)}
-                                className={cn(
-                                    'flex min-h-[124px] flex-col justify-between rounded-xl border p-3.5 text-left transition-all cursor-pointer',
-                                    style.card
-                                )}
-                            >
-                                <div className="flex items-start justify-between gap-2">
-                                    <div>
-                                        <div className="text-sm font-bold text-foreground">{slot.code}</div>
-                                        <div className="text-[11px] text-muted-foreground">
-                                            Tầng {slot.floor} · {slot.zone}
-                                        </div>
+                            <div key={zoneTitle} className="rounded-2xl border bg-card p-4 sm:p-5">
+                                <div className="mb-4 flex items-center justify-between border-b pb-3">
+                                    <div className="flex items-center gap-2.5">
+                                        <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                                        <h2 className="text-sm font-bold tracking-tight">{zoneTitle}</h2>
                                     </div>
-                                    <span className="rounded-md bg-white/80 p-1.5 text-slate-700 shadow-2xs">
-                                        <VehicleIcon type={slot.vehicle_type} className="h-3.5 w-3.5" />
+                                    <span className="text-xs text-muted-foreground tabular-nums">
+                                        Trống <strong className="text-emerald-600 dark:text-emerald-400">{freeCount}</strong> / {zoneSlots.length} ô
                                     </span>
                                 </div>
 
-                                {slot.active_session ? (
-                                    <div className="my-2 rounded-md bg-white/90 px-2 py-1.5 shadow-2xs">
-                                        <div className="truncate text-xs font-bold tracking-wide text-rose-700">
-                                            {slot.active_session.vehicle.plate_number}
-                                        </div>
-                                        <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                                            <Clock className="h-3 w-3" />
-                                            {formatDuration(slot.active_session.entry_at)}
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div className="my-2 text-[11px] text-muted-foreground">
-                                        {VEHICLE_TYPE_LABELS[slot.vehicle_type]}
-                                    </div>
-                                )}
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                                    {zoneSlots.map((slot) => {
+                                        const style = STATUS_STYLE[slot.status] || STATUS_STYLE.MAINTENANCE;
+                                        return (
+                                            <button
+                                                key={slot.id}
+                                                type="button"
+                                                onClick={() => openSlotModal(slot)}
+                                                className={cn(
+                                                    'flex min-h-[124px] flex-col justify-between rounded-xl border p-3.5 text-left transition-all cursor-pointer',
+                                                    style.card
+                                                )}
+                                            >
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div>
+                                                        <div className="text-sm font-bold text-foreground">{slot.code}</div>
+                                                        <div className="text-[11px] text-muted-foreground">
+                                                            {VEHICLE_TYPE_LABELS[slot.vehicle_type]}
+                                                        </div>
+                                                    </div>
+                                                    <span className="rounded-md bg-background/90 p-1.5 text-foreground shadow-2xs ring-1 ring-border/60">
+                                                        <VehicleIcon type={slot.vehicle_type} className="h-3.5 w-3.5" />
+                                                    </span>
+                                                </div>
 
-                                <Badge variant={style.badge} className="w-fit text-[10px]">
-                                    {SLOT_STATUS_LABELS[slot.status] || slot.status}
-                                </Badge>
-                            </button>
+                                                {slot.active_session ? (
+                                                    <div className="my-2 rounded-md bg-background/90 px-2 py-1.5 shadow-2xs ring-1 ring-rose-200 dark:ring-rose-900/60">
+                                                        <div className="truncate text-xs font-bold tracking-wide text-rose-600 dark:text-rose-400">
+                                                            {slot.active_session.vehicle.plate_number}
+                                                        </div>
+                                                        <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                                                            <Clock className="h-3 w-3" />
+                                                            {formatDuration(slot.active_session.entry_at)}
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="my-2 text-[11px] text-muted-foreground">
+                                                        {slot.status === 'AVAILABLE' ? 'Bấm để nhận xe' : 'Bấm để tùy chỉnh'}
+                                                    </div>
+                                                )}
+
+                                                <Badge variant={style.badge} className="w-fit text-[10px]">
+                                                    {SLOT_STATUS_LABELS[slot.status] || slot.status}
+                                                </Badge>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="mt-4 flex items-center justify-center rounded-lg border border-dashed bg-muted/40 py-1.5 text-[10px] font-semibold tracking-[0.25em] text-muted-foreground">
+                                    LỐI DI CHUYỂN XE · {zoneTitle.toUpperCase()}
+                                </div>
+                            </div>
                         );
                     })}
                 </div>
@@ -298,10 +370,9 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                                 </DialogDescription>
                             </DialogHeader>
 
-                            {/* Occupied detail & Quick Exit */}
                             {selectedSlot.status === 'OCCUPIED' && selectedSlot.active_session && (
                                 <div className="space-y-4">
-                                    <div className="rounded-xl border bg-slate-50 p-4 space-y-2 text-sm">
+                                    <div className="space-y-2 rounded-xl border bg-muted/50 p-4 text-sm">
                                         <div className="flex justify-between">
                                             <span className="text-muted-foreground">Biển số xe</span>
                                             <span className="font-bold tracking-wide text-foreground">
@@ -322,32 +393,57 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                                         </div>
                                         <div className="flex justify-between border-t pt-2 text-base font-semibold">
                                             <span>Phí tạm tính</span>
-                                            <span className="text-rose-600 tabular-nums">
+                                            <span className="text-rose-600 dark:text-rose-400 tabular-nums">
                                                 {formatCurrency(selectedSlot.active_session.estimated_fee)}
                                             </span>
                                         </div>
                                     </div>
 
-                                    {canManage && (
-                                        <DialogFooter>
-                                            <Button variant="outline" onClick={() => setSelectedSlot(null)}>
-                                                Đóng
-                                            </Button>
-                                            <Button variant="warning" onClick={submitQuickExit}>
-                                                Xác nhận xe ra & chuyển thanh toán
-                                            </Button>
-                                        </DialogFooter>
-                                    )}
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => {
+                                                setTicketData({
+                                                    sessionId: selectedSlot.active_session.id,
+                                                    plateNumber: selectedSlot.active_session.vehicle.plate_number,
+                                                    vehicleType: selectedSlot.active_session.vehicle.vehicle_type,
+                                                    slotCode: selectedSlot.code,
+                                                    entryAt: selectedSlot.active_session.entry_at,
+                                                });
+                                            }}
+                                        >
+                                            <Printer className="h-4 w-4" />
+                                            In vé xe
+                                        </Button>
+
+                                        {canManage && (
+                                            <div className="flex flex-wrap gap-2">
+                                                <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={submitCancelSession}>
+                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                    Hủy phiên
+                                                </Button>
+                                                <Button type="button" variant="destructive" size="sm" onClick={submitLostTicket}>
+                                                    <AlertTriangle className="h-3.5 w-3.5" />
+                                                    Mất vé
+                                                </Button>
+                                                <Button type="button" variant="warning" size="sm" onClick={submitQuickExit}>
+                                                    Xe ra &amp; tính phí
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             )}
 
-                            {/* Available quick entry */}
                             {selectedSlot.status === 'AVAILABLE' && canManage && (
                                 <form onSubmit={submitQuickEntry} className="space-y-4">
                                     <div className="space-y-2">
                                         <Label htmlFor="quick-plate">Biển số xe *</Label>
                                         <Input
                                             id="quick-plate"
+                                            autoFocus
                                             placeholder="VD: 30A-99999"
                                             value={entryForm.data.plate_number}
                                             onChange={(e) => entryForm.setData('plate_number', e.target.value.toUpperCase())}
@@ -390,7 +486,6 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                                 </form>
                             )}
 
-                            {/* Change non-occupied status */}
                             {selectedSlot.status !== 'OCCUPIED' && canManage && (
                                 <form onSubmit={submitStatusChange} className="space-y-3 border-t pt-4">
                                     <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -423,6 +518,13 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                     )}
                 </DialogContent>
             </Dialog>
+
+            <TicketPrintDialog
+                open={Boolean(ticketData)}
+                onOpenChange={(open) => !open && setTicketData(null)}
+                mode="ticket"
+                data={ticketData}
+            />
         </AppLayout>
     );
 }

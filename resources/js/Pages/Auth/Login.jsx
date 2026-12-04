@@ -74,14 +74,14 @@ export default function Login() {
             </div>
 
             {/* Right login form */}
-            <div className="flex items-center justify-center bg-slate-50 p-6">
+            <div className="flex items-center justify-center bg-background p-6">
                 <div className="w-full max-w-md space-y-6">
                     <div className="flex items-center justify-center gap-2 lg:hidden">
                         <ParkingSquare className="h-6 w-6 text-emerald-600" />
                         <span className="text-xl font-bold">SmartParking</span>
                     </div>
 
-                    <Card className="border-slate-200/80 shadow-lg">
+                    <Card className="shadow-lg">
                         <CardHeader className="space-y-1">
                             <CardTitle className="text-2xl">Đăng nhập hệ thống</CardTitle>
                             <CardDescription>Nhập tài khoản nhân viên để truy cập bảng điều khiển</CardDescription>
@@ -139,7 +139,7 @@ export default function Login() {
 
                             <div className="mt-6 border-t pt-4">
                                 <p className="mb-2.5 text-xs font-medium text-muted-foreground">
-                                    Điền nhanh tài khoản demo (mật khẩu: <code className="rounded bg-slate-100 px-1 py-0.5">Parking@123</code>):
+                                    Điền nhanh tài khoản demo (mật khẩu: <code className="rounded bg-muted px-1 py-0.5">Parking@123</code>):
                                 </p>
                                 <div className="grid grid-cols-3 gap-2">
                                     {DEMO_ACCOUNTS.map((acc) => (
@@ -147,7 +147,7 @@ export default function Login() {
                                             key={acc.email}
                                             type="button"
                                             onClick={() => fillDemo(acc.email)}
-                                            className="rounded-lg border bg-slate-50 p-2 text-left transition-colors hover:border-slate-400 hover:bg-slate-100"
+                                            className="rounded-lg border bg-muted/50 p-2 text-left transition-colors hover:border-primary/50 hover:bg-muted cursor-pointer"
                                         >
                                             <div className="text-xs font-semibold text-foreground">{acc.label}</div>
                                             <div className="text-[11px] text-muted-foreground">{acc.role}</div>

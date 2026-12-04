@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 @source '../**/*.jsx';
@@ -55,11 +57,55 @@
     --ring: oklch(0.551 0.027 264.364);
 }
 
+.dark {
+    --background: oklch(0.145 0.015 264);
+    --foreground: oklch(0.965 0.004 264);
+    --card: oklch(0.19 0.016 264);
+    --card-foreground: oklch(0.965 0.004 264);
+    --popover: oklch(0.19 0.016 264);
+    --popover-foreground: oklch(0.965 0.004 264);
+    --primary: oklch(0.72 0.16 162);
+    --primary-foreground: oklch(0.14 0.02 264);
+    --secondary: oklch(0.25 0.018 264);
+    --secondary-foreground: oklch(0.965 0.004 264);
+    --muted: oklch(0.24 0.016 264);
+    --muted-foreground: oklch(0.68 0.02 264);
+    --accent: oklch(0.26 0.02 264);
+    --accent-foreground: oklch(0.965 0.004 264);
+    --destructive: oklch(0.62 0.22 25);
+    --destructive-foreground: oklch(0.985 0 0);
+    --border: oklch(0.28 0.018 264);
+    --input: oklch(0.28 0.018 264);
+    --ring: oklch(0.72 0.16 162);
+}
+
 @layer base {
     * {
         @apply border-border;
     }
     body {
         @apply bg-background text-foreground;
+    }
+}
+
+@media print {
+    body * {
+        visibility: hidden !important;
+    }
+    #printable-ticket,
+    #printable-ticket * {
+        visibility: visible !important;
+    }
+    #printable-ticket {
+        position: fixed !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 80mm !important;
+        margin: 0 !important;
+        padding: 8mm !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        border: none !important;
+        box-shadow: none !important;
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\ParkingSession;
+use App\Models\ParkingSlot;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -26,6 +28,13 @@ class HandleInertiaRequests extends Middleware
                     'role' => $request->user()->role,
                 ] : null,
             ],
+            'navBadges' => fn () => $request->user() ? [
+                'availableSlots' => ParkingSlot::where('status', 'AVAILABLE')->count(),
+                'activeSessions' => ParkingSession::where('status', 'ACTIVE')->count(),
+                'pendingPayments' => ParkingSession::whereIn('status', ['COMPLETED', 'LOST_TICKET'])
+                    ->whereDoesntHave('payment')
+                    ->count(),
+            ] : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),

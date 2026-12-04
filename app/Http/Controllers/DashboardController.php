@@ -24,9 +24,11 @@ class DashboardController extends Controller
             ->groupBy('vehicle_type', 'status')
             ->get();
 
-        $todayRevenue = (int) Payment::whereDate('paid_at', today())->sum('amount');
+        $todayCash = (int) Payment::whereDate('paid_at', today())->where('method', 'CASH')->sum('amount');
+        $todayTransfer = (int) Payment::whereDate('paid_at', today())->where('method', 'BANK_TRANSFER')->sum('amount');
+        $todayRevenue = $todayCash + $todayTransfer;
         $todayPaymentsCount = Payment::whereDate('paid_at', today())->count();
-        $pendingPaymentsCount = ParkingSession::where('status', 'COMPLETED')
+        $pendingPaymentsCount = ParkingSession::whereIn('status', ['COMPLETED', 'LOST_TICKET'])
             ->whereDoesntHave('payment')
             ->count();
 
@@ -56,6 +58,8 @@ class DashboardController extends Controller
                 'activeSessions' => ParkingSession::where('status', 'ACTIVE')->count(),
                 'vehicleCount' => Vehicle::count(),
                 'todayRevenue' => $todayRevenue,
+                'todayCash' => $todayCash,
+                'todayTransfer' => $todayTransfer,
                 'todayPaymentsCount' => $todayPaymentsCount,
                 'pendingPaymentsCount' => $pendingPaymentsCount,
             ],

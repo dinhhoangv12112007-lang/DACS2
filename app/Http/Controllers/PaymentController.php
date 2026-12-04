@@ -8,24 +8,38 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PaymentController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $pendingSessions = ParkingSession::with(['vehicle', 'slot'])
-            ->where('status', 'COMPLETED')
+            ->whereIn('status', ['COMPLETED', 'LOST_TICKET'])
             ->whereDoesntHave('payment')
             ->latest('exit_at')
-            ->paginate(15, ['*'], 'pending_page');
+            ->paginate(15, ['*'], 'pending_page')
+            ->withQueryString();
 
-        $payments = Payment::with(['session.vehicle', 'session.slot', 'user'])
-            ->latest('paid_at')
-            ->paginate(12, ['*'], 'history_page');
+        $paymentsQuery = Payment::with(['session.vehicle', 'session.slot', 'user'])
+            ->latest('paid_at');
+
+        if ($request->filled('method') && $request->string('method')->toString() !== 'ALL') {
+            $paymentsQuery->where('method', $request->string('method')->toString());
+        }
+
+        if ($request->filled('search')) {
+            $search = trim($request->string('search')->toString());
+            $paymentsQuery->whereHas('session.vehicle', fn ($q) => $q->where('plate_number', 'like', "%{$search}%"));
+        }
+
+        $payments = $paymentsQuery->paginate(12, ['*'], 'history_page')->withQueryString();
 
         $todayCash = (int) Payment::whereDate('paid_at', today())->where('method', 'CASH')->sum('amount');
         $todayTransfer = (int) Payment::whereDate('paid_at', today())->where('method', 'BANK_TRANSFER')->sum('amount');
-        $pendingAmount = (int) ParkingSession::where('status', 'COMPLETED')->whereDoesntHave('payment')->sum('fee');
+        $pendingAmount = (int) ParkingSession::whereIn('status', ['COMPLETED', 'LOST_TICKET'])
+            ->whereDoesntHave('payment')
+            ->sum('fee');
 
         return Inertia::render('Payments/Index', [
             'sessions' => $pendingSessions,
@@ -37,6 +51,7 @@ class PaymentController extends Controller
                 'todayTransfer' => $todayTransfer,
                 'todayTotal' => $todayCash + $todayTransfer,
             ],
+            'filters' => $request->only(['method', 'search']),
         ]);
     }
 
@@ -52,7 +67,7 @@ class PaymentController extends Controller
                 ->with(['payment', 'vehicle'])
                 ->firstOrFail();
 
-            if ($lockedSession->status !== 'COMPLETED' || $lockedSession->payment) {
+            if (! in_array($lockedSession->status, ['COMPLETED', 'LOST_TICKET'], true) || $lockedSession->payment) {
                 return back()->with('error', 'Phiên không hợp lệ hoặc đã thanh toán.');
             }
 
@@ -66,5 +81,43 @@ class PaymentController extends Controller
 
             return back()->with('success', 'Đã thu ' . number_format($lockedSession->fee) . ' VNĐ cho xe ' . ($lockedSession->vehicle->plate_number ?? '') . '.');
         });
+    }
+
+    public function export(Request $request): StreamedResponse
+    {
+        $payments = Payment::with(['session.vehicle', 'session.slot', 'user'])
+            ->latest('paid_at')
+            ->when(
+                $request->filled('method') && $request->string('method')->toString() !== 'ALL',
+                fn ($q) => $q->where('method', $request->string('method')->toString())
+            )
+            ->get();
+
+        $filename = 'bao-cao-thanh-toan-' . now()->format('Ymd-His') . '.csv';
+
+        return response()->streamDownload(function () use ($payments) {
+            $handle = fopen('php://output', 'w');
+            // UTF-8 BOM for proper Vietnamese rendering in Excel
+            fwrite($handle, "\xEF\xBB\xBF");
+            fputcsv($handle, ['Mã GD', 'Biển số', 'Vị trí', 'Giờ vào', 'Giờ ra', 'Số tiền (VNĐ)', 'Phương thức', 'Thời gian thu', 'Thu ngân']);
+
+            foreach ($payments as $p) {
+                fputcsv($handle, [
+                    $p->id,
+                    $p->session?->vehicle?->plate_number ?? 'N/A',
+                    $p->session?->slot?->code ?? '—',
+                    $p->session?->entry_at?->format('d/m/Y H:i') ?? '—',
+                    $p->session?->exit_at?->format('d/m/Y H:i') ?? '—',
+                    $p->amount,
+                    $p->method === 'CASH' ? 'Tiền mặt' : 'Chuyển khoản',
+                    $p->paid_at?->format('d/m/Y H:i') ?? '—',
+                    $p->user?->name ?? 'N/A',
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 }

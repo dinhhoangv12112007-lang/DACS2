@@ -9,7 +9,7 @@ const Table = React.forwardRef(({ className, ...props }, ref) => (
 Table.displayName = 'Table';
 
 const TableHeader = React.forwardRef(({ className, ...props }, ref) => (
-    <thead ref={ref} className={cn('[&_tr]:border-b bg-slate-50/70', className)} {...props} />
+    <thead ref={ref} className={cn('[&_tr]:border-b bg-muted/50', className)} {...props} />
 ));
 TableHeader.displayName = 'TableHeader';
 

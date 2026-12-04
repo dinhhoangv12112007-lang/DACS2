@@ -27,10 +27,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/sessions/entry', [ParkingSessionController::class, 'entry'])->name('sessions.entry');
         Route::get('/sessions/{session}/exit', [ParkingSessionController::class, 'exitPreview'])->name('sessions.exit-preview');
         Route::post('/sessions/{session}/exit', [ParkingSessionController::class, 'exitProcess'])->name('sessions.exit');
+        Route::post('/sessions/{session}/cancel', [ParkingSessionController::class, 'cancel'])->name('sessions.cancel');
+        Route::post('/sessions/{session}/lost-ticket', [ParkingSessionController::class, 'lostTicket'])->name('sessions.lost-ticket');
     });
 
     Route::middleware(RoleMiddleware::class . ':admin,cashier,operator')->group(function () {
         Route::get('/payments', [PaymentController::class, 'index'])->name('payments.index');
+        Route::get('/payments/export', [PaymentController::class, 'export'])->name('payments.export');
         Route::post('/payments/{session}', [PaymentController::class, 'store'])->name('payments.store');
     });
 });

@@ -1,6 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
-import { ArrowDownLeft, ArrowUpRight, Clock, Search } from 'lucide-react';
+import {
+    AlertTriangle,
+    ArrowDownLeft,
+    ArrowUpRight,
+    Bike,
+    Car,
+    Clock,
+    Printer,
+    Search,
+    Trash2,
+    Zap,
+} from 'lucide-react';
+import { TicketPrintDialog } from '@/Components/TicketPrintDialog';
 import AppLayout from '@/Layouts/AppLayout';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -19,18 +31,41 @@ import { Pagination } from '@/Components/ui/pagination';
 import { Select } from '@/Components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { formatCurrency, formatDateTime, formatDuration, VEHICLE_TYPE_LABELS } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
-export default function SessionsIndex({ sessions, availableSlots, filters }) {
+const VEHICLE_CHIPS = [
+    { type: 'CAR', label: 'Ô tô', icon: Car },
+    { type: 'MOTORBIKE', label: 'Xe máy', icon: Bike },
+    { type: 'ELECTRIC', label: 'Xe điện', icon: Zap },
+    { type: 'BICYCLE', label: 'Xe đạp', icon: Bike },
+    { type: 'OTHER', label: 'Khác', icon: Car },
+];
+
+export default function SessionsIndex({ sessions, availableSlots, filters, lostTicketSurcharge = 50000 }) {
     const [search, setSearch] = useState(filters?.search || '');
     const [exitSession, setExitSession] = useState(null);
+    const [ticketData, setTicketData] = useState(null);
+    const plateInputRef = useRef(null);
 
     const { data, setData, post, processing, errors, reset } = useForm({
         plate_number: '',
         vehicle_type: 'CAR',
-        slot_id: '',
+        slot_id: availableSlots.find((s) => s.vehicle_type === 'CAR')?.id?.toString() || '',
         owner_name: '',
         phone: '',
     });
+
+    // F2 shortcut focuses the plate input for fast gate entry
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if (e.key === 'F2') {
+                e.preventDefault();
+                plateInputRef.current?.focus();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, []);
 
     const compatibleSlots = useMemo(
         () => availableSlots.filter((s) => s.vehicle_type === data.vehicle_type),
@@ -67,30 +102,41 @@ export default function SessionsIndex({ sessions, availableSlots, filters }) {
 
     const confirmExit = () => {
         if (!exitSession) return;
-        router.post(
-            `/sessions/${exitSession.id}/exit`,
-            {},
-            {
-                onSuccess: () => setExitSession(null),
-            }
-        );
+        router.post(`/sessions/${exitSession.id}/exit`, {}, { onSuccess: () => setExitSession(null) });
+    };
+
+    const cancelSession = () => {
+        if (!exitSession) return;
+        if (!window.confirm(`Hủy phiên gửi của xe ${exitSession.vehicle?.plate_number} (phí = 0 VNĐ)?`)) return;
+        router.post(`/sessions/${exitSession.id}/cancel`, {}, { onSuccess: () => setExitSession(null) });
+    };
+
+    const markLostTicket = () => {
+        if (!exitSession) return;
+        if (!window.confirm(`Áp dụng phụ thu mất vé (+${formatCurrency(lostTicketSurcharge)}) cho xe ${exitSession.vehicle?.plate_number}?`)) return;
+        router.post(`/sessions/${exitSession.id}/lost-ticket`, {}, { onSuccess: () => setExitSession(null) });
     };
 
     return (
         <AppLayout
             title="Cổng kiểm soát Xe vào / ra"
-            subtitle="Ghi nhận lượt xe vào theo vị trí tương thích và chốt phí khi xe ra"
+            subtitle="Ghi nhận lượt xe vào theo vị trí tương thích, in vé hoặc chốt phí khi xe ra"
         >
             <div className="grid gap-6 lg:grid-cols-12">
-                {/* Left: Entry Form */}
+                {/* Left: Fast Gate Entry Form */}
                 <Card className="h-fit lg:col-span-4">
                     <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <ArrowDownLeft className="h-4 w-4 text-emerald-600" />
-                            Ghi nhận xe vào bãi
-                        </CardTitle>
+                        <div className="flex items-center justify-between">
+                            <CardTitle className="flex items-center gap-2">
+                                <ArrowDownLeft className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                                Ghi nhận xe vào bãi
+                            </CardTitle>
+                            <kbd className="rounded border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                                F2
+                            </kbd>
+                        </div>
                         <CardDescription>
-                            Hệ thống tự động lọc các vị trí trống phù hợp với loại xe
+                            Chọn nhanh loại xe để tự động gợi ý vị trí trống phù hợp
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -98,8 +144,10 @@ export default function SessionsIndex({ sessions, availableSlots, filters }) {
                             <div className="space-y-1.5">
                                 <Label htmlFor="plate_number">Biển số xe *</Label>
                                 <Input
+                                    ref={plateInputRef}
                                     id="plate_number"
                                     placeholder="VD: 30A-12345"
+                                    className="text-base font-semibold tracking-wider"
                                     value={data.plate_number}
                                     onChange={(e) => setData('plate_number', e.target.value.toUpperCase())}
                                     required
@@ -107,19 +155,30 @@ export default function SessionsIndex({ sessions, availableSlots, filters }) {
                                 {errors.plate_number && <p className="text-xs text-rose-600">{errors.plate_number}</p>}
                             </div>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="vehicle_type">Loại phương tiện *</Label>
-                                <Select
-                                    id="vehicle_type"
-                                    value={data.vehicle_type}
-                                    onChange={(e) => handleVehicleTypeChange(e.target.value)}
-                                >
-                                    {Object.entries(VEHICLE_TYPE_LABELS).map(([k, label]) => (
-                                        <option key={k} value={k}>
-                                            {label}
-                                        </option>
-                                    ))}
-                                </Select>
+                            <div className="space-y-2">
+                                <Label>Loại phương tiện *</Label>
+                                <div className="grid grid-cols-3 gap-1.5">
+                                    {VEHICLE_CHIPS.map((chip) => {
+                                        const Icon = chip.icon;
+                                        const active = data.vehicle_type === chip.type;
+                                        return (
+                                            <button
+                                                key={chip.type}
+                                                type="button"
+                                                onClick={() => handleVehicleTypeChange(chip.type)}
+                                                className={cn(
+                                                    'flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-medium transition-all cursor-pointer',
+                                                    active
+                                                        ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                                                        : 'border-border bg-card text-foreground hover:bg-accent'
+                                                )}
+                                            >
+                                                <Icon className="h-3.5 w-3.5" />
+                                                {chip.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
                                 {errors.vehicle_type && <p className="text-xs text-rose-600">{errors.vehicle_type}</p>}
                             </div>
 
@@ -185,7 +244,9 @@ export default function SessionsIndex({ sessions, availableSlots, filters }) {
                                 {[
                                     { key: 'ALL', label: 'Tất cả' },
                                     { key: 'ACTIVE', label: 'Đang gửi' },
-                                    { key: 'COMPLETED', label: 'Đã ra bãi' },
+                                    { key: 'COMPLETED', label: 'Đã ra' },
+                                    { key: 'LOST_TICKET', label: 'Mất vé' },
+                                    { key: 'CANCELLED', label: 'Đã hủy' },
                                 ].map((tab) => {
                                     const active = (filters?.status || 'ALL') === tab.key;
                                     return (
@@ -226,7 +287,7 @@ export default function SessionsIndex({ sessions, availableSlots, filters }) {
                                     <TableHead>Biển số</TableHead>
                                     <TableHead>Vị trí</TableHead>
                                     <TableHead>Giờ vào / ra</TableHead>
-                                    <TableHead>Phí (tạm tính)</TableHead>
+                                    <TableHead>Phí</TableHead>
                                     <TableHead>Trạng thái</TableHead>
                                     <TableHead className="text-right">Thao tác</TableHead>
                                 </TableRow>
@@ -264,6 +325,10 @@ export default function SessionsIndex({ sessions, availableSlots, filters }) {
                                             <TableCell>
                                                 {s.status === 'ACTIVE' ? (
                                                     <Badge variant="destructive">Đang gửi</Badge>
+                                                ) : s.status === 'CANCELLED' ? (
+                                                    <Badge variant="muted">Đã hủy</Badge>
+                                                ) : s.status === 'LOST_TICKET' && !s.is_paid ? (
+                                                    <Badge variant="destructive">Mất vé · Chờ thu</Badge>
                                                 ) : s.is_paid ? (
                                                     <Badge variant="success">Đã thanh toán</Badge>
                                                 ) : (
@@ -272,14 +337,29 @@ export default function SessionsIndex({ sessions, availableSlots, filters }) {
                                             </TableCell>
                                             <TableCell className="text-right">
                                                 {s.status === 'ACTIVE' ? (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="warning"
-                                                        onClick={() => setExitSession(s)}
-                                                    >
-                                                        <ArrowUpRight className="h-3.5 w-3.5" />
-                                                        Xe ra
-                                                    </Button>
+                                                    <div className="inline-flex items-center gap-1.5">
+                                                        <Button
+                                                            size="icon"
+                                                            variant="outline"
+                                                            className="h-8 w-8"
+                                                            title="In vé gửi xe"
+                                                            onClick={() =>
+                                                                setTicketData({
+                                                                    sessionId: s.id,
+                                                                    plateNumber: s.vehicle?.plate_number,
+                                                                    vehicleType: s.vehicle?.vehicle_type,
+                                                                    slotCode: s.slot?.code,
+                                                                    entryAt: s.entry_at,
+                                                                })
+                                                            }
+                                                        >
+                                                            <Printer className="h-3.5 w-3.5" />
+                                                        </Button>
+                                                        <Button size="sm" variant="warning" onClick={() => setExitSession(s)}>
+                                                            <ArrowUpRight className="h-3.5 w-3.5" />
+                                                            Xe ra
+                                                        </Button>
+                                                    </div>
                                                 ) : (
                                                     <span className="text-xs text-muted-foreground">Đã chốt</span>
                                                 )}
@@ -297,19 +377,19 @@ export default function SessionsIndex({ sessions, availableSlots, filters }) {
                 </Card>
             </div>
 
-            {/* Exit Confirmation Dialog */}
+            {/* Exit / Cancel / Lost Ticket Dialog */}
             <Dialog open={Boolean(exitSession)} onOpenChange={(open) => !open && setExitSession(null)}>
                 <DialogContent>
                     {exitSession && (
                         <>
                             <DialogHeader>
-                                <DialogTitle>Xác nhận xe ra khỏi bãi</DialogTitle>
+                                <DialogTitle>Xác nhận xử lý xe ra bãi</DialogTitle>
                                 <DialogDescription>
-                                    Kiểm tra thông tin thời gian gửi và số tiền trước khi giải phóng vị trí đỗ.
+                                    Kiểm tra thông tin gửi xe trước khi giải phóng vị trí {exitSession.slot?.code}.
                                 </DialogDescription>
                             </DialogHeader>
 
-                            <div className="space-y-3 rounded-xl border bg-slate-50 p-4 text-sm">
+                            <div className="space-y-3 rounded-xl border bg-muted/50 p-4 text-sm">
                                 <div className="flex justify-between">
                                     <span className="text-muted-foreground">Biển số xe</span>
                                     <span className="font-bold tracking-wide">{exitSession.vehicle?.plate_number}</span>
@@ -330,23 +410,44 @@ export default function SessionsIndex({ sessions, availableSlots, filters }) {
                                     </span>
                                 </div>
                                 <div className="flex justify-between border-t pt-3 text-base font-bold">
-                                    <span>Tổng phí (10.000 VNĐ/giờ)</span>
-                                    <span className="text-rose-600 tabular-nums">{formatCurrency(exitSession.fee)}</span>
+                                    <span>Phí gửi (10.000 VNĐ/giờ)</span>
+                                    <span className="text-rose-600 dark:text-rose-400 tabular-nums">
+                                        {formatCurrency(exitSession.fee)}
+                                    </span>
                                 </div>
                             </div>
 
-                            <DialogFooter>
-                                <Button variant="outline" onClick={() => setExitSession(null)}>
-                                    Hủy
-                                </Button>
-                                <Button variant="warning" onClick={confirmExit}>
-                                    Xác nhận xe ra &amp; tính phí
-                                </Button>
+                            <DialogFooter className="flex-wrap justify-between gap-2 sm:justify-between">
+                                <div className="flex gap-1.5">
+                                    <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={cancelSession}>
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        Hủy phiên
+                                    </Button>
+                                    <Button type="button" variant="destructive" size="sm" onClick={markLostTicket}>
+                                        <AlertTriangle className="h-3.5 w-3.5" />
+                                        Mất vé (+50k)
+                                    </Button>
+                                </div>
+                                <div className="flex gap-2">
+                                    <Button variant="outline" onClick={() => setExitSession(null)}>
+                                        Đóng
+                                    </Button>
+                                    <Button variant="warning" onClick={confirmExit}>
+                                        Xác nhận xe ra
+                                    </Button>
+                                </div>
                             </DialogFooter>
                         </>
                     )}
                 </DialogContent>
             </Dialog>
+
+            <TicketPrintDialog
+                open={Boolean(ticketData)}
+                onOpenChange={(open) => !open && setTicketData(null)}
+                mode="ticket"
+                data={ticketData}
+            />
         </AppLayout>
     );
 }

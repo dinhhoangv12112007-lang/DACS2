@@ -20,7 +20,7 @@ export default function SessionExit({ session, fee }) {
                         <CardDescription>Đơn giá demo: 10.000 VNĐ/giờ, làm tròn lên, tối thiểu 1 giờ.</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-3">
-                        <div className="space-y-2.5 rounded-xl border bg-slate-50 p-4 text-sm">
+                        <div className="space-y-2.5 rounded-xl border bg-muted/50 p-4 text-sm">
                             <div className="flex justify-between">
                                 <span className="text-muted-foreground">Biển số xe</span>
                                 <span className="text-base font-bold tracking-wide">{session.vehicle?.plate_number}</span>

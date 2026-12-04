@@ -12,6 +12,8 @@ use Inertia\Response;
 
 class ParkingSessionController extends Controller
 {
+    private const LOST_TICKET_SURCHARGE = 50000;
+
     public function index(Request $request): Response
     {
         $query = ParkingSession::with(['vehicle', 'slot', 'payment'])->latest('entry_at');
@@ -38,6 +40,7 @@ class ParkingSessionController extends Controller
                     'plate_number' => $session->vehicle->plate_number,
                     'vehicle_type' => $session->vehicle->vehicle_type,
                     'owner_name' => $session->vehicle->owner_name,
+                    'phone' => $session->vehicle->phone,
                 ] : null,
                 'slot' => $session->slot ? [
                     'id' => $session->slot->id,
@@ -54,6 +57,7 @@ class ParkingSessionController extends Controller
                 ->orderBy('code')
                 ->get(['id', 'code', 'floor', 'zone', 'vehicle_type']),
             'filters' => $request->only(['status', 'search']),
+            'lostTicketSurcharge' => self::LOST_TICKET_SURCHARGE,
         ]);
     }
 
@@ -121,6 +125,7 @@ class ParkingSessionController extends Controller
                 'slot' => $session->slot,
             ],
             'fee' => $fee,
+            'lostTicketSurcharge' => self::LOST_TICKET_SURCHARGE,
         ]);
     }
 
@@ -149,6 +154,58 @@ class ParkingSessionController extends Controller
             return redirect()
                 ->route('payments.index')
                 ->with('success', 'Đã cho xe ' . ($lockedSession->vehicle->plate_number ?? '') . ' ra bãi. Phí cần thu: ' . number_format($fee) . ' VNĐ.');
+        });
+    }
+
+    public function cancel(ParkingSession $session)
+    {
+        return DB::transaction(function () use ($session) {
+            $lockedSession = ParkingSession::whereKey($session->id)
+                ->lockForUpdate()
+                ->with(['slot', 'vehicle'])
+                ->firstOrFail();
+
+            if ($lockedSession->status !== 'ACTIVE') {
+                return back()->with('error', 'Chỉ có thể hủy phiên đang hoạt động.');
+            }
+
+            $lockedSession->update([
+                'exit_at' => now(),
+                'fee' => 0,
+                'status' => 'CANCELLED',
+            ]);
+
+            $lockedSession->slot->update(['status' => 'AVAILABLE']);
+
+            return back()->with('success', 'Đã hủy phiên xe ' . ($lockedSession->vehicle->plate_number ?? '') . ' và giải phóng vị trí ' . $lockedSession->slot->code . '.');
+        });
+    }
+
+    public function lostTicket(ParkingSession $session)
+    {
+        return DB::transaction(function () use ($session) {
+            $lockedSession = ParkingSession::whereKey($session->id)
+                ->lockForUpdate()
+                ->with(['slot', 'vehicle'])
+                ->firstOrFail();
+
+            if ($lockedSession->status !== 'ACTIVE') {
+                return back()->with('error', 'Phiên gửi xe đã kết thúc.');
+            }
+
+            $totalFee = $this->calculateFee($lockedSession) + self::LOST_TICKET_SURCHARGE;
+
+            $lockedSession->update([
+                'exit_at' => now(),
+                'fee' => $totalFee,
+                'status' => 'LOST_TICKET',
+            ]);
+
+            $lockedSession->slot->update(['status' => 'AVAILABLE']);
+
+            return redirect()
+                ->route('payments.index')
+                ->with('success', 'Đã lập biên bản mất vé cho xe ' . ($lockedSession->vehicle->plate_number ?? '') . '. Tổng phí (gồm phụ thu mất vé): ' . number_format($totalFee) . ' VNĐ.');
         });
     }
 
