@@ -1,3 +1,4 @@
+import { EmptyState } from '@/Components/EmptyState';
 import { useState } from 'react';
 import { router } from '@inertiajs/react';
 import { Search } from 'lucide-react';
@@ -47,6 +48,7 @@ export default function VehiclesIndex({ vehicles, filters }) {
 
                     <div className="flex gap-2">
                         <Select
+                            aria-label="Lọc theo loại phương tiện"
                             className="w-40"
                             value={filters?.vehicle_type || 'ALL'}
                             onChange={(e) => applyFilter({ vehicle_type: e.target.value })}
@@ -97,7 +99,7 @@ export default function VehiclesIndex({ vehicles, filters }) {
                             {vehicles.data.length === 0 ? (
                                 <TableRow>
                                     <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                                        Không tìm thấy phương tiện phù hợp.
+                                        <EmptyState title="Không tìm thấy phương tiện" description="Thử tìm bằng biển số, tên chủ xe hoặc số điện thoại khác." />
                                     </TableCell>
                                 </TableRow>
                             ) : (

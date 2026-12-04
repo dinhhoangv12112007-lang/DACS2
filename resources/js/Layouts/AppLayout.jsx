@@ -1,389 +1,175 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import {
-    AlertCircle,
-    ArrowLeftRight,
-    Car,
-    CheckCircle2,
-    CreditCard,
-    LayoutDashboard,
-    LogOut,
-    Menu,
-    Moon,
-    PanelLeftClose,
-    PanelLeftOpen,
-    ParkingSquare,
-    RefreshCw,
-    Search,
-    ShieldCheck,
-    Sun,
-    X,
-} from 'lucide-react';
+import { AlertCircle, ArrowLeftRight, Bell, Car, CheckCircle2, ChevronDown, ChevronRight, CreditCard, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen, ParkingSquare, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { CommandPalette } from '@/Components/CommandPalette';
-import { Badge } from '@/Components/ui/badge';
+import { ThemeSwitcher } from '@/Components/ThemeSwitcher';
+import { useInterface } from '@/Components/InterfaceProvider';
 import { Button } from '@/Components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { ROLE_LABELS } from '@/lib/format';
 import { cn } from '@/lib/utils';
+
+const GROUPS = [
+    { label: 'Không gian làm việc', items: [
+        { name: 'Tổng quan', href: '/', icon: LayoutDashboard, roles: ['admin', 'operator', 'cashier'] },
+        { name: 'Sơ đồ bãi đỗ', href: '/parking-slots', icon: ParkingSquare, roles: ['admin', 'operator', 'cashier'], badge: 'availableSlots' },
+        { name: 'Phương tiện', href: '/vehicles', icon: Car, roles: ['admin', 'operator', 'cashier'] },
+    ] },
+    { label: 'Quản lý vận hành', items: [
+        { name: 'Xe vào / ra', href: '/sessions', icon: ArrowLeftRight, roles: ['admin', 'operator'], badge: 'activeSessions' },
+        { name: 'Thanh toán', href: '/payments', icon: CreditCard, roles: ['admin', 'operator', 'cashier'], badge: 'pendingPayments' },
+    ] },
+];
+
+function Sidebar({ compact, onNavigate }) {
+    const { auth, navBadges } = usePage().props;
+    const pathname = usePage().url.split('?')[0];
+    return (
+        <div className="flex h-full flex-col border-r bg-sidebar">
+            <Link href="/" aria-label="SmartParking - Tổng quan" onClick={onNavigate} className={cn('flex h-[72px] shrink-0 items-center gap-3 border-b px-6', compact && 'justify-center px-3')}>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"><ParkingSquare className="h-6 w-6" aria-hidden="true" /></span>
+                {!compact && <span><span className="block text-base font-bold tracking-tight">SmartParking</span><span className="block text-xs text-muted-foreground">Quản lý bãi đỗ xe</span></span>}
+            </Link>
+            <nav aria-label="Điều hướng chính" className="flex-1 space-y-7 overflow-y-auto px-3 py-6">
+                {GROUPS.map((group) => {
+                    const items = group.items.filter((item) => item.roles.includes(auth?.user?.role));
+                    if (!items.length) return null;
+                    return <div key={group.label}>
+                        {!compact && <p className="mb-3 px-3 text-xs font-medium text-muted-foreground">{group.label}</p>}
+                        <div className="space-y-1">{items.map((item) => {
+                            const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+                            const Icon = item.icon;
+                            const count = Number(navBadges?.[item.badge] || 0);
+                            return <Link key={item.href} href={item.href} onClick={onNavigate} aria-current={active ? 'page' : undefined} aria-label={compact ? `${item.name}${count ? `, ${count}` : ''}` : undefined} title={compact ? item.name : undefined} className={cn('flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium', compact && 'justify-center', active ? 'bg-primary-soft text-primary-text' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
+                                <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                                {!compact && <><span className="flex-1">{item.name}</span>{count > 0 && <span className={cn('rounded-md px-2 py-0.5 text-xs tabular-nums', active ? 'bg-primary/10 text-primary-text' : 'bg-muted text-muted-foreground')}>{count}</span>}</>}
+                            </Link>;
+                        })}</div>
+                    </div>;
+                })}
+            </nav>
+            <div className={cn('border-t p-4', compact && 'px-3')}>
+                <div className={cn('flex items-center gap-3 rounded-lg bg-muted/60 p-3', compact && 'justify-center p-2')} title={ROLE_LABELS[auth?.user?.role]}>
+                    <ShieldCheck className="h-5 w-5 shrink-0 text-primary-text" aria-hidden="true" />
+                    {!compact && <div><p className="text-xs font-medium">{ROLE_LABELS[auth?.user?.role]}</p><p className="mt-0.5 text-xs text-muted-foreground">Không gian nội bộ</p></div>}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function HeaderDropdown({ children, label, trigger, className }) {
+    const ref = useRef(null);
+    useEffect(() => {
+        const close = (event) => {
+            if (event.type === 'keydown' && event.key !== 'Escape') return;
+            if (event.type === 'keydown' || !ref.current?.contains(event.target)) {
+                if (ref.current?.open) {
+                    ref.current.open = false;
+                    if (event.type === 'keydown') ref.current.querySelector('summary')?.focus();
+                }
+            }
+        };
+        document.addEventListener('pointerdown', close);
+        document.addEventListener('keydown', close);
+        return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close); };
+    }, []);
+    return <details ref={ref} className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}>
+        <summary aria-label={label} title={label} className={cn('flex min-h-10 cursor-pointer list-none items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground [&::-webkit-details-marker]:hidden', className)}>{trigger}</summary>
+        <div className="absolute right-0 top-full z-40 mt-2 w-[min(320px,calc(100vw-32px))] rounded-xl border bg-popover p-2 text-popover-foreground shadow-lg">{children}</div>
+    </details>;
+}
 
 export default function AppLayout({ title, subtitle, actions, children }) {
     const { auth, flash, navBadges } = usePage().props;
     const currentUrl = usePage().url;
-    const user = auth?.user;
-
+    const { loading, error, dismissError } = useInterface();
     const [mobileOpen, setMobileOpen] = useState(false);
     const [commandOpen, setCommandOpen] = useState(false);
-    const [refreshing, setRefreshing] = useState(false);
     const [toast, setToast] = useState(null);
-
+    const [showSkeleton, setShowSkeleton] = useState(false);
     const [collapsed, setCollapsed] = useState(() => {
-        try {
-            return localStorage.getItem('sp_sidebar_collapsed') === '1';
-        } catch {
-            return false;
-        }
+        if (typeof window === 'undefined') return false;
+        try { return window.localStorage.getItem('sp_sidebar_collapsed') === '1'; } catch { return false; }
     });
-
-    const [darkMode, setDarkMode] = useState(() => {
-        try {
-            return localStorage.getItem('sp_theme') === 'dark';
-        } catch {
-            return false;
-        }
-    });
-
-    const toggleDark = () => {
-        const next = !darkMode;
-        setDarkMode(next);
-        document.documentElement.classList.toggle('dark', next);
-        try {
-            localStorage.setItem('sp_theme', next ? 'dark' : 'light');
-        } catch {}
-    };
-
-    const toggleSidebar = () => {
-        const next = !collapsed;
-        setCollapsed(next);
-        try {
-            localStorage.setItem('sp_sidebar_collapsed', next ? '1' : '0');
-        } catch {}
-    };
-
     useEffect(() => {
-        if (flash?.success) {
-            setToast({ type: 'success', message: flash.success });
-        } else if (flash?.error) {
-            setToast({ type: 'error', message: flash.error });
-        }
-    }, [flash?.success, flash?.error]);
-
+        if (!loading) { setShowSkeleton(false); return; }
+        const timer = setTimeout(() => setShowSkeleton(true), 200);
+        return () => clearTimeout(timer);
+    }, [loading]);
     useEffect(() => {
-        if (!toast) return;
-        const timer = setTimeout(() => setToast(null), 4500);
+        if (flash?.success) setToast({ type: 'success', message: flash.success });
+        else if (flash?.error) setToast({ type: 'error', message: flash.error });
+    }, [flash]);
+    useEffect(() => {
+        if (!toast || toast.type === 'error') return;
+        const timer = setTimeout(() => setToast(null), 6500);
         return () => clearTimeout(timer);
     }, [toast]);
-
-    const handleRefresh = () => {
-        setRefreshing(true);
-        router.reload({
-            onFinish: () => setRefreshing(false),
+    const toggleSidebar = () => {
+        setCollapsed((previous) => {
+            const next = !previous;
+            try { localStorage.setItem('sp_sidebar_collapsed', next ? '1' : '0'); } catch { /* Optional storage. */ }
+            return next;
         });
     };
-
-    const navGroups = [
-        {
-            label: 'Tổng quan',
-            items: [
-                {
-                    name: 'Dashboard',
-                    href: '/',
-                    match: (url) => url === '/',
-                    icon: LayoutDashboard,
-                    roles: ['admin', 'operator', 'cashier'],
-                },
-                {
-                    name: 'Sơ đồ bãi đỗ',
-                    href: '/parking-slots',
-                    match: (url) => url.startsWith('/parking-slots'),
-                    icon: ParkingSquare,
-                    roles: ['admin', 'operator', 'cashier'],
-                    badge: navBadges?.availableSlots,
-                    badgeTone: 'bg-emerald-500/20 text-emerald-300',
-                },
-                {
-                    name: 'Phương tiện',
-                    href: '/vehicles',
-                    match: (url) => url.startsWith('/vehicles'),
-                    icon: Car,
-                    roles: ['admin', 'operator', 'cashier'],
-                },
-            ],
-        },
-        {
-            label: 'Nghiệp vụ cổng & quầy',
-            items: [
-                {
-                    name: 'Xe vào / ra',
-                    href: '/sessions',
-                    match: (url) => url.startsWith('/sessions'),
-                    icon: ArrowLeftRight,
-                    roles: ['admin', 'operator'],
-                    badge: navBadges?.activeSessions,
-                    badgeTone: 'bg-rose-500/20 text-rose-300',
-                },
-                {
-                    name: 'Thanh toán',
-                    href: '/payments',
-                    match: (url) => url.startsWith('/payments'),
-                    icon: CreditCard,
-                    roles: ['admin', 'operator', 'cashier'],
-                    badge: navBadges?.pendingPayments,
-                    badgeTone: 'bg-amber-500/20 text-amber-300',
-                },
-            ],
-        },
-    ];
-
-    const handleLogout = () => {
-        router.post('/logout');
-    };
-
-    const SidebarContent = ({ isCompact = false, onNavigate }) => (
-        <div className="flex h-full flex-col bg-slate-950 text-slate-200 border-r border-slate-800/70">
-            <div className={cn('flex h-16 items-center border-b border-slate-800/80', isCompact ? 'justify-center px-2' : 'justify-between px-4')}>
-                <div className="flex items-center gap-3 overflow-hidden">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
-                        <ParkingSquare className="h-5 w-5" />
-                    </div>
-                    {!isCompact && (
-                        <div>
-                            <div className="text-sm font-bold tracking-tight text-white">SmartParking</div>
-                            <div className="text-[11px] text-slate-400">Operations Console</div>
-                        </div>
-                    )}
-                </div>
-
-                {!isCompact && (
-                    <button
-                        type="button"
-                        onClick={toggleSidebar}
-                        className="hidden rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white lg:inline-flex"
-                        title="Thu gọn sidebar"
-                    >
-                        <PanelLeftClose className="h-4 w-4" />
-                    </button>
-                )}
-            </div>
-
-            {isCompact && (
-                <div className="hidden justify-center pt-3 lg:flex">
-                    <button
-                        type="button"
-                        onClick={toggleSidebar}
-                        className="rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-                        title="Mở rộng sidebar"
-                    >
-                        <PanelLeftOpen className="h-4 w-4" />
-                    </button>
-                </div>
-            )}
-
-            <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
-                {navGroups.map((group) => {
-                    const visibleItems = group.items.filter((item) => item.roles.includes(user?.role));
-                    if (visibleItems.length === 0) return null;
-
-                    return (
-                        <div key={group.label}>
-                            {!isCompact && (
-                                <div className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                                    {group.label}
-                                </div>
-                            )}
-                            <div className="space-y-1">
-                                {visibleItems.map((item) => {
-                                    const Icon = item.icon;
-                                    const isActive = item.match(currentUrl);
-                                    return (
-                                        <Link
-                                            key={item.href}
-                                            href={item.href}
-                                            onClick={onNavigate}
-                                            title={isCompact ? item.name : undefined}
-                                            className={cn(
-                                                'flex items-center rounded-lg py-2.5 text-sm font-medium transition-colors',
-                                                isCompact ? 'justify-center px-2' : 'justify-between px-3',
-                                                isActive
-                                                    ? 'bg-slate-800 text-white shadow-xs ring-1 ring-slate-700'
-                                                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-100'
-                                            )}
-                                        >
-                                            <span className="flex items-center gap-3">
-                                                <Icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-emerald-400' : 'text-slate-400')} />
-                                                {!isCompact && <span>{item.name}</span>}
-                                            </span>
-                                            {!isCompact && item.badge > 0 && (
-                                                <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums', item.badgeTone)}>
-                                                    {item.badge}
-                                                </span>
-                                            )}
-                                        </Link>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    );
-                })}
-            </nav>
-
-            <div className="border-t border-slate-800/80 p-3">
-                {!isCompact && (
-                    <div className="mb-2 flex items-center gap-3 rounded-lg bg-slate-900/90 p-3 ring-1 ring-slate-800">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-emerald-400">
-                            {user?.name?.slice(0, 2)?.toUpperCase() || 'SP'}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-medium text-white">{user?.name}</div>
-                            <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                                <ShieldCheck className="h-3 w-3 text-emerald-400" />
-                                <span>{ROLE_LABELS[user?.role] || user?.role}</span>
-                            </div>
-                        </div>
-                    </div>
-                )}
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleLogout}
-                    title={isCompact ? 'Đăng xuất' : undefined}
-                    className={cn(
-                        'w-full text-slate-400 hover:bg-slate-900 hover:text-rose-400',
-                        isCompact ? 'justify-center px-0' : 'justify-start gap-2'
-                    )}
-                >
-                    <LogOut className="h-4 w-4 shrink-0" />
-                    {!isCompact && <span>Đăng xuất</span>}
-                </Button>
-            </div>
-        </div>
-    );
-
+    const currentItem = GROUPS.flatMap((group) => group.items).find((item) => item.href !== '/' && currentUrl.startsWith(item.href));
+    const childPage = currentItem && currentUrl.split('?')[0] !== currentItem.href;
+    const pending = Number(navBadges?.pendingPayments || 0);
+    const notice = error ? { type: 'error', message: error } : toast;
     return (
         <div className="min-h-screen bg-background">
             <Head title={title} />
+            <a className="skip-link" href="#main-content">Chuyển đến nội dung chính</a>
             <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
-
-            {/* Desktop Sidebar */}
-            <aside className={cn('fixed inset-y-0 left-0 z-30 hidden transition-all duration-200 lg:block', collapsed ? 'w-[72px]' : 'w-64')}>
-                <SidebarContent isCompact={collapsed} />
-            </aside>
-
-            {/* Mobile Drawer */}
-            {mobileOpen && (
-                <div className="fixed inset-0 z-40 lg:hidden">
-                    <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
-                    <div className="fixed inset-y-0 left-0 w-64 shadow-2xl">
-                        <SidebarContent onNavigate={() => setMobileOpen(false)} />
-                    </div>
-                </div>
-            )}
-
-            {/* Main Area */}
-            <div className={cn('flex min-h-screen flex-col transition-all duration-200', collapsed ? 'lg:pl-[72px]' : 'lg:pl-64')}>
-                <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b bg-card/90 px-4 backdrop-blur-md sm:px-6">
+            <aside aria-label="Thanh điều hướng" className={cn('fixed inset-y-0 left-0 z-30 hidden lg:block', collapsed ? 'w-20' : 'w-60')}><Sidebar compact={collapsed} /></aside>
+            <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
+                <DialogContent className="left-0 top-0 h-dvh max-h-dvh w-[min(288px,calc(100vw-48px))] max-w-none translate-x-0 translate-y-0 gap-0 rounded-none border-0 p-0">
+                    <DialogHeader className="sr-only"><DialogTitle>Menu điều hướng</DialogTitle><DialogDescription>Chọn chức năng quản lý bãi đỗ xe</DialogDescription></DialogHeader>
+                    <Sidebar onNavigate={() => setMobileOpen(false)} />
+                </DialogContent>
+            </Dialog>
+            <div className={cn('flex min-h-screen min-w-0 flex-col', collapsed ? 'lg:pl-20' : 'lg:pl-60')}>
+                <header className="sticky top-0 z-20 flex min-h-[72px] items-center justify-between gap-2 border-b bg-card px-4 sm:px-6 lg:px-8">
                     <div className="flex min-w-0 items-center gap-3">
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            className="lg:hidden"
-                            onClick={() => setMobileOpen(true)}
-                            aria-label="Mở menu"
-                        >
-                            <Menu className="h-4 w-4" />
-                        </Button>
-                        <div className="min-w-0">
-                            <h1 className="truncate text-base font-semibold tracking-tight text-foreground sm:text-lg">{title}</h1>
-                            {subtitle && <p className="hidden truncate text-xs text-muted-foreground sm:block">{subtitle}</p>}
-                        </div>
+                        <Button variant="ghost" size="icon" className="hidden lg:inline-flex" onClick={toggleSidebar} title={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'} aria-label={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'} aria-expanded={!collapsed}>{collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}</Button>
+                        <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Mở menu điều hướng" title="Mở menu điều hướng" aria-expanded={mobileOpen}><PanelLeftOpen /></Button>
+                        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+                            <Link href="/" className="hidden hover:text-primary-text sm:inline">Không gian làm việc</Link>
+                            <ChevronRight aria-hidden="true" className="hidden h-3.5 w-3.5 shrink-0 sm:block" />
+                            {childPage && <><Link href={currentItem.href} className="hidden whitespace-nowrap hover:text-primary-text md:inline">{currentItem.name}</Link><ChevronRight aria-hidden="true" className="hidden h-3.5 w-3.5 shrink-0 md:block" /></>}
+                            <span aria-current="page" className="truncate font-medium text-foreground">{childPage ? title : currentItem?.name || 'Tổng quan'}</span>
+                        </nav>
                     </div>
-
-                    <div className="flex items-center gap-2">
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setCommandOpen(true)}
-                            className="hidden h-9 gap-2 text-muted-foreground md:inline-flex"
-                        >
-                            <Search className="h-3.5 w-3.5" />
-                            <span className="text-xs">Tìm nhanh...</span>
-                            <kbd className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold">Ctrl K</kbd>
-                        </Button>
-
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            className="md:hidden"
-                            onClick={() => setCommandOpen(true)}
-                            title="Tìm kiếm nhanh (Ctrl+K)"
-                        >
-                            <Search className="h-4 w-4" />
-                        </Button>
-
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            onClick={handleRefresh}
-                            title="Làm mới dữ liệu"
-                        >
-                            <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
-                        </Button>
-
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            onClick={toggleDark}
-                            title={darkMode ? 'Chuyển giao diện sáng' : 'Chuyển giao diện tối'}
-                        >
-                            {darkMode ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
-                        </Button>
-
-                        {actions}
-
-                        <Badge variant="success" className="hidden xl:inline-flex">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            Sẵn sàng
-                        </Badge>
+                    <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                        <Button variant="ghost" size="icon" onClick={() => setCommandOpen(true)} title="Tìm nhanh (Ctrl+K)" aria-label="Tìm kiếm nhanh"><Search /></Button>
+                        <Button variant="ghost" size="icon" onClick={() => router.reload()} disabled={loading} title="Làm mới dữ liệu" aria-label="Làm mới dữ liệu" className="hidden sm:inline-flex"><RefreshCw className={loading ? 'animate-spin' : ''} /></Button>
+                        <ThemeSwitcher />
+                        <HeaderDropdown label={`Thông báo: ${pending} phiên chờ thanh toán`} className="relative w-10" trigger={<><Bell className="h-[18px] w-[18px]" aria-hidden="true" />{pending > 0 && <span className="notification-dot" />}</>}>
+                            <div className="border-b px-3 py-3 text-sm font-semibold">Thông báo vận hành</div>
+                            <Link href="/payments" className="mt-1 flex items-start gap-3 rounded-lg p-3 hover:bg-muted"><CreditCard className="mt-0.5 h-5 w-5 shrink-0 text-primary-text" /><span><span className="block text-sm font-medium">{pending ? `${pending} phiên đang chờ thu tiền` : 'Không có khoản thu đang chờ'}</span><span className="mt-1 block text-xs text-muted-foreground">Xem chi tiết tại quầy thanh toán</span></span></Link>
+                        </HeaderDropdown>
+                        <div className="mx-1 hidden h-6 w-px bg-border sm:block" />
+                        <HeaderDropdown label="Mở menu tài khoản" className="gap-2 px-1 sm:px-2" trigger={<><span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-soft text-xs font-bold text-primary-text">{auth?.user?.name?.slice(0, 2).toUpperCase() || 'SP'}</span><span className="hidden max-w-28 truncate text-sm font-medium text-foreground xl:block">{auth?.user?.name}</span><ChevronDown className="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" /></>}>
+                            <div className="space-y-1 border-b p-3"><p className="text-sm font-semibold">{auth?.user?.name}</p><p className="break-all text-xs text-muted-foreground">{auth?.user?.email}</p><p className="text-xs text-primary-text">{ROLE_LABELS[auth?.user?.role]}</p></div>
+                            <Button variant="ghost" className="mt-1 w-full justify-start text-danger-text" onClick={() => router.post('/logout')}><LogOut />Đăng xuất</Button>
+                        </HeaderDropdown>
                     </div>
                 </header>
-
-                {/* Toast notification */}
-                {toast && (
-                    <div className="fixed right-4 top-20 z-50 max-w-md animate-in fade-in slide-in-from-top-2">
-                        <div
-                            className={cn(
-                                'flex items-start gap-3 rounded-xl border p-4 shadow-lg',
-                                toast.type === 'success'
-                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100'
-                                    : 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-100'
-                            )}
-                        >
-                            {toast.type === 'success' ? (
-                                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                            ) : (
-                                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
-                            )}
-                            <p className="text-sm font-medium leading-snug">{toast.message}</p>
-                            <button
-                                type="button"
-                                onClick={() => setToast(null)}
-                                className="ml-2 rounded p-0.5 opacity-60 hover:opacity-100"
-                            >
-                                <X className="h-4 w-4" />
-                            </button>
-                        </div>
+                <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] min-w-0 flex-1 p-4 outline-none sm:p-6 lg:p-8">
+                    <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                        <div className="min-w-0"><h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>{subtitle && <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-muted-foreground">{subtitle}</p>}</div>
+                        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
                     </div>
-                )}
-
-                <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">{children}</main>
+                    {notice && <div role={notice.type === 'error' ? 'alert' : 'status'} className={cn('fixed bottom-4 right-4 z-[60] flex w-[calc(100%-32px)] max-w-md items-start gap-3 rounded-xl border p-4 text-sm shadow-lg sm:bottom-6 sm:right-6', notice.type === 'error' ? 'border-danger-border bg-danger-soft text-danger-text' : 'border-success-border bg-success-soft text-success-text')}>
+                        {notice.type === 'error' ? <AlertCircle className="h-5 w-5 shrink-0" /> : <CheckCircle2 className="h-5 w-5 shrink-0" />}<p className="min-w-0 flex-1 leading-relaxed">{notice.message}</p><button type="button" className="rounded p-0.5" aria-label="Đóng thông báo" onClick={() => { setToast(null); dismissError(); }}><X className="h-4 w-4" /></button>
+                    </div>}
+                    <div className="relative" aria-busy={loading}>
+                        {showSkeleton && <div className="page-skeleton" role="status" aria-label="Đang tải dữ liệu"><span className="sr-only">Đang tải dữ liệu…</span><div className="grid grid-cols-2 gap-4 xl:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="h-32 rounded-xl border bg-card p-5"><div className="skeleton h-3 w-24" /><div className="skeleton mt-5 h-8 w-20" /></div>)}</div><div className="rounded-xl border bg-card p-6"><div className="skeleton mb-6 h-5 w-48" />{[0, 1, 2, 3].map((i) => <div className="skeleton mb-4 h-12 w-full" key={i} />)}</div></div>}
+                        <div inert={showSkeleton ? true : undefined} style={{ opacity: showSkeleton ? 0 : 1 }}>{children}</div>
+                    </div>
+                    <footer className="mt-8 flex flex-wrap justify-between gap-2 border-t pt-4 text-xs text-muted-foreground"><span>SmartParking</span><span>Quản lý bãi đỗ xe</span></footer>
+                </main>
             </div>
         </div>
     );

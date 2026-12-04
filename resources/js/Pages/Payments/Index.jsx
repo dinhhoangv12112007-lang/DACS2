@@ -1,3 +1,4 @@
+import { EmptyState } from '@/Components/EmptyState';
 import { useState } from 'react';
 import { router } from '@inertiajs/react';
 import { Banknote, CheckCircle2, Clock, Download, Landmark, Printer, QrCode, Receipt, Search } from 'lucide-react';
@@ -22,6 +23,7 @@ import { formatCurrency, formatDateTime, formatDuration, PAYMENT_METHOD_LABELS }
 
 export default function PaymentsIndex({ sessions, payments, summary, filters }) {
     const [methods, setMethods] = useState({});
+    const [paying, setPaying] = useState(null);
     const [qrSession, setQrSession] = useState(null);
     const [qrError, setQrError] = useState(false);
     const [receiptData, setReceiptData] = useState(null);
@@ -30,13 +32,16 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
     const getMethod = (id) => methods[id] || 'CASH';
 
     const handlePay = (sessionId, methodOverride = null) => {
+        if (paying !== null) return;
+        setPaying(sessionId);
         const method = methodOverride || getMethod(sessionId);
         router.post(
             `/payments/${sessionId}`,
             { method },
             {
                 preserveScroll: true,
-                onSuccess: () => setQrSession(null),
+                onSuccess: (page) => { if (!page.props.flash?.error) setQrSession(null); },
+                onFinish: () => setPaying(null),
             }
         );
     };
@@ -60,8 +65,8 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
 
     return (
         <AppLayout
-            title="Quầy thu ngân & Thanh toán"
-            subtitle="Thu phí các phiên xe đã ra bãi, xuất hóa đơn nhiệt và báo cáo CSV"
+            title="Thanh toán"
+            subtitle="Thu phí gửi xe, xem lịch sử giao dịch và xuất báo cáo."
             actions={
                 <Button variant="outline" size="sm" asChild>
                     <a href={`/payments/export?method=${encodeURIComponent(filters?.method || 'ALL')}`}>
@@ -76,10 +81,10 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between pb-2">
                         <CardDescription>Phiên chờ thanh toán</CardDescription>
-                        <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                        <Clock className="h-4 w-4 text-warning-text " />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-3xl font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                        <div className="text-3xl font-bold tabular-nums text-warning-text ">
                             {summary.pendingCount}
                         </div>
                         <p className="mt-1 text-xs text-muted-foreground">
@@ -91,10 +96,10 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between pb-2">
                         <CardDescription>Doanh thu hôm nay</CardDescription>
-                        <Receipt className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                        <Receipt className="h-4 w-4 text-success-text " />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                        <div className="text-2xl font-bold tabular-nums text-success-text ">
                             {formatCurrency(summary.todayTotal)}
                         </div>
                         <p className="mt-1 text-xs text-muted-foreground">Tổng tất cả phương thức</p>
@@ -115,10 +120,10 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between pb-2">
                         <CardDescription>Chuyển khoản hôm nay</CardDescription>
-                        <Landmark className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                        <Landmark className="h-4 w-4 text-info-text " />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold tabular-nums text-sky-600 dark:text-sky-400">
+                        <div className="text-2xl font-bold tabular-nums text-info-text ">
                             {formatCurrency(summary.todayTransfer)}
                         </div>
                         <p className="mt-1 text-xs text-muted-foreground">Thanh toán QR / Bank</p>
@@ -148,7 +153,7 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
                             {sessions.data.length === 0 ? (
                                 <TableRow>
                                     <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                                        Tuyệt vời! Không có phiên nào đang chờ thanh toán.
+                                        <EmptyState title="Không có phiên chờ thu tiền" description="Các phiên đã ra bãi và chưa thanh toán sẽ xuất hiện tại đây." />
                                     </TableCell>
                                 </TableRow>
                             ) : (
@@ -157,7 +162,7 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
                                         <TableCell>
                                             <div className="font-bold tracking-wide">{s.vehicle?.plate_number || 'N/A'}</div>
                                             {s.status === 'LOST_TICKET' && (
-                                                <Badge variant="destructive" className="mt-1 text-[10px]">
+                                                <Badge variant="destructive" className="mt-1 text-xs">
                                                     Mất vé (+phụ thu)
                                                 </Badge>
                                             )}
@@ -171,12 +176,13 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
                                         <TableCell className="tabular-nums text-muted-foreground">
                                             {formatDateTime(s.exit_at)}
                                         </TableCell>
-                                        <TableCell className="text-base font-bold tabular-nums text-rose-600 dark:text-rose-400">
+                                        <TableCell className="text-base font-bold tabular-nums text-danger-text ">
                                             {formatCurrency(s.fee)}
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <div className="inline-flex items-center justify-end gap-2">
                                                 <Select
+                                                    aria-label={`Hình thức thanh toán cho xe ${s.vehicle?.plate_number}`}
                                                     className="w-36"
                                                     value={getMethod(s.id)}
                                                     onChange={(e) => setMethods({ ...methods, [s.id]: e.target.value })}
@@ -202,7 +208,7 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
 
                                                 <Button size="sm" variant="success" onClick={() => handlePay(s.id)}>
                                                     <CheckCircle2 className="h-4 w-4" />
-                                                    Thu tiền
+                                                    {paying === s.id ? 'Đang xử lý…' : 'Thu tiền'}
                                                 </Button>
                                             </div>
                                         </TableCell>
@@ -245,6 +251,7 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
                             </form>
 
                             <Select
+                                aria-label="Lọc hình thức thanh toán"
                                 className="w-40"
                                 value={filters?.method || 'ALL'}
                                 onChange={(e) => applyFilter({ method: e.target.value })}
@@ -272,7 +279,7 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
                             {payments.data.length === 0 ? (
                                 <TableRow>
                                     <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                                        Chưa có giao dịch thanh toán nào.
+                                        <EmptyState title="Chưa có giao dịch phù hợp" description="Giao dịch đã thu phí sẽ xuất hiện tại đây. Bạn cũng có thể thử xóa bộ lọc." />
                                     </TableCell>
                                 </TableRow>
                             ) : (
@@ -281,7 +288,7 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
                                         <TableCell className="font-semibold tracking-wide">
                                             {p.session?.vehicle?.plate_number || 'N/A'}
                                         </TableCell>
-                                        <TableCell className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                                        <TableCell className="font-semibold tabular-nums text-success-text ">
                                             {formatCurrency(p.amount)}
                                         </TableCell>
                                         <TableCell>
@@ -350,21 +357,10 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
                                             onError={() => setQrError(true)}
                                         />
                                     ) : (
-                                        <div className="grid grid-cols-5 gap-1.5 opacity-85">
-                                            {Array.from({ length: 25 }).map((_, i) => (
-                                                <span
-                                                    key={i}
-                                                    className={`h-6 w-6 rounded-[2px] ${
-                                                        [0, 1, 2, 4, 5, 6, 10, 12, 14, 18, 20, 22, 23, 24].includes(i)
-                                                            ? 'bg-slate-900'
-                                                            : 'bg-slate-200'
-                                                    }`}
-                                                />
-                                            ))}
-                                        </div>
+                                        <div role="alert" className="space-y-3 p-4 text-sm text-slate-700"><QrCode className="mx-auto h-8 w-8" aria-hidden="true" /><p>Không tải được mã QR. Kiểm tra kết nối và mở lại mã để thử lại.</p></div>
                                     )}
                                 </div>
-                                <div className="text-xl font-bold tabular-nums text-rose-600 dark:text-rose-400">
+                                <div className="text-xl font-bold tabular-nums text-danger-text ">
                                     {formatCurrency(qrSession.fee)}
                                 </div>
                                 <div className="text-xs text-muted-foreground">
@@ -377,7 +373,7 @@ export default function PaymentsIndex({ sessions, payments, summary, filters }) 
                                     Đóng
                                 </Button>
                                 <Button variant="success" onClick={() => handlePay(qrSession.id, 'BANK_TRANSFER')}>
-                                    Đã nhận chuyển khoản
+                                    {paying === qrSession.id ? 'Đang xử lý…' : 'Đã nhận chuyển khoản'}
                                 </Button>
                             </DialogFooter>
                         </>

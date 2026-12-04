@@ -29,6 +29,8 @@ export function Pagination({ links }) {
                         <Link
                             key={idx}
                             href={link.url}
+                            aria-current={link.active ? 'page' : undefined}
+                            aria-label={/^\d+$/.test(label) ? `Trang ${label}` : label}
                             preserveScroll
                             className={cn(
                                 'inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2.5 text-xs font-medium transition-colors',

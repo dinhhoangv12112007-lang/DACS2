@@ -31,7 +31,7 @@ export function TicketPrintDialog({ open, onOpenChange, mode = 'ticket', data })
                 >
                     <div className="border-b border-dashed border-slate-300 pb-3 text-center">
                         <div className="text-sm font-bold tracking-wider">SMART PARKING</div>
-                        <div className="text-[11px] text-slate-500">Bãi đỗ trung tâm · LOT-A</div>
+                        <div className="text-xs text-slate-500">Hệ thống quản lý bãi đỗ xe</div>
                         <div className="mt-1 font-bold uppercase">
                             {isReceipt ? '*** HÓA ĐƠN THANH TOÁN ***' : '*** VÉ GỬI XE ĐIỆN TỬ ***'}
                         </div>
@@ -87,16 +87,8 @@ export function TicketPrintDialog({ open, onOpenChange, mode = 'ticket', data })
                         </div>
                     ) : (
                         <div className="border-t border-dashed border-slate-300 pt-3 text-center">
-                            <div className="mx-auto mb-1.5 flex h-10 w-44 items-center justify-center gap-0.5 bg-white px-2">
-                                {Array.from({ length: 28 }).map((_, idx) => (
-                                    <span
-                                        key={idx}
-                                        className="h-8 bg-slate-900"
-                                        style={{ width: idx % 3 === 0 ? '3px' : '1px' }}
-                                    />
-                                ))}
-                            </div>
-                            <div className="text-[10px] text-slate-500">
+                            <p className="mb-2 text-sm font-semibold tracking-widest">#{String(data.sessionId).padStart(6, '0')}</p>
+                            <div className="text-xs text-slate-500">
                                 Vui lòng giữ phiếu để đối chiếu khi ra bãi
                             </div>
                         </div>

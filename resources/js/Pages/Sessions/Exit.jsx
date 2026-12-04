@@ -1,13 +1,16 @@
 import { Link, router } from '@inertiajs/react';
 import { ArrowLeft, CheckCircle2, Clock } from 'lucide-react';
 import AppLayout from '@/Layouts/AppLayout';
+import { useInterface } from '@/Components/InterfaceProvider';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/Components/ui/card';
 import { formatCurrency, formatDateTime, formatDuration } from '@/lib/format';
 
 export default function SessionExit({ session, fee }) {
+    const { submitting } = useInterface();
     const handleConfirm = () => {
+        if (submitting) return;
         router.post(`/sessions/${session.id}/exit`);
     };
 
@@ -42,7 +45,7 @@ export default function SessionExit({ session, fee }) {
                             </div>
                             <div className="flex justify-between border-t pt-3 text-lg font-bold">
                                 <span>Tổng phí phải thu</span>
-                                <span className="text-rose-600 tabular-nums">{formatCurrency(fee)}</span>
+                                <span className="text-danger-text tabular-nums">{formatCurrency(fee)}</span>
                             </div>
                         </div>
                     </CardContent>
@@ -55,7 +58,7 @@ export default function SessionExit({ session, fee }) {
                         </Button>
                         <Button variant="warning" onClick={handleConfirm}>
                             <CheckCircle2 className="h-4 w-4" />
-                            Xác nhận xe ra &amp; tính phí
+                            {submitting ? 'Đang xử lý…' : 'Xác nhận xe ra & tính phí'}
                         </Button>
                     </CardFooter>
                 </Card>

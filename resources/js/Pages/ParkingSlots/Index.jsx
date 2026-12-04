@@ -1,3 +1,6 @@
+import { ConfirmDialog } from '@/Components/ConfirmDialog';
+import { useInterface } from '@/Components/InterfaceProvider';
+import { EmptyState } from '@/Components/EmptyState';
 import { useEffect, useMemo, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, Bike, Car, Clock, Layers, Printer, Search, Trash2, Wrench, Zap } from 'lucide-react';
@@ -28,23 +31,23 @@ import { cn } from '@/lib/utils';
 
 const STATUS_STYLE = {
     AVAILABLE: {
-        card: 'border-emerald-200 bg-emerald-50/70 hover:border-emerald-400 hover:bg-emerald-50 dark:border-emerald-900/70 dark:bg-emerald-950/40 dark:hover:border-emerald-600',
+        card: 'border-success-border bg-success-soft hover:border-success-border hover:bg-success-soft ',
         badge: 'success',
     },
     OCCUPIED: {
-        card: 'border-rose-200 bg-rose-50/80 hover:border-rose-400 hover:bg-rose-50 dark:border-rose-900/70 dark:bg-rose-950/40 dark:hover:border-rose-600',
+        card: 'border-danger-border bg-danger-soft hover:border-danger-border hover:bg-danger-soft ',
         badge: 'destructive',
     },
     RESERVED: {
-        card: 'border-amber-200 bg-amber-50/80 hover:border-amber-400 hover:bg-amber-50 dark:border-amber-900/70 dark:bg-amber-950/40 dark:hover:border-amber-600',
+        card: 'border-warning-border bg-warning-soft hover:border-warning-border hover:bg-warning-soft ',
         badge: 'warning',
     },
     MAINTENANCE: {
-        card: 'border-slate-200 bg-slate-100/80 hover:border-slate-400 dark:border-slate-800 dark:bg-slate-900/80',
+        card: 'border-border bg-muted hover:border-border ',
         badge: 'muted',
     },
     BLOCKED: {
-        card: 'border-slate-300 bg-slate-200/70 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-800/80',
+        card: 'border-border bg-muted hover:border-border ',
         badge: 'muted',
     },
 };
@@ -59,6 +62,8 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
     const { auth } = usePage().props;
     const canManage = ['admin', 'operator'].includes(auth?.user?.role);
 
+    const [confirmation, setConfirmation] = useState(null);
+    const { submitting } = useInterface();
     const [search, setSearch] = useState(filters?.search || '');
     const [selectedSlot, setSelectedSlot] = useState(null);
     const [ticketData, setTicketData] = useState(null);
@@ -123,25 +128,31 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
         e.preventDefault();
         entryForm.post('/sessions/entry', {
             preserveScroll: true,
-            onSuccess: () => setSelectedSlot(null),
+            onSuccess: (page) => { if (!page.props.flash?.error) setSelectedSlot(null); },
         });
     };
 
     const submitQuickExit = () => {
         if (!selectedSlot?.active_session) return;
-        router.post(`/sessions/${selectedSlot.active_session.id}/exit`, {}, { onSuccess: () => setSelectedSlot(null) });
+        router.post(`/sessions/${selectedSlot.active_session.id}/exit`, {}, { onSuccess: (page) => { if (!page.props.flash?.error) setSelectedSlot(null); } });
     };
 
     const submitCancelSession = () => {
         if (!selectedSlot?.active_session) return;
-        if (!window.confirm(`Hủy phiên xe ${selectedSlot.active_session.vehicle.plate_number} và giải phóng ô ${selectedSlot.code}?`)) return;
-        router.post(`/sessions/${selectedSlot.active_session.id}/cancel`, {}, { onSuccess: () => setSelectedSlot(null) });
+        setConfirmation({ title: 'Hủy phiên gửi xe?', description: `Phiên xe ${selectedSlot.active_session.vehicle.plate_number} sẽ có phí 0 VNĐ và giải phóng ô ${selectedSlot.code}.`, label: 'Xác nhận hủy phiên', url: `/sessions/${selectedSlot.active_session.id}/cancel` });
     };
-
     const submitLostTicket = () => {
         if (!selectedSlot?.active_session) return;
-        if (!window.confirm(`Xác nhận MẤT VÉ cho xe ${selectedSlot.active_session.vehicle.plate_number} (phụ thu 50.000 VNĐ)?`)) return;
-        router.post(`/sessions/${selectedSlot.active_session.id}/lost-ticket`, {}, { onSuccess: () => setSelectedSlot(null) });
+        setConfirmation({ title: 'Xác nhận mất vé?', description: `Xe ${selectedSlot.active_session.vehicle.plate_number} sẽ được cho ra bãi và tính thêm phụ thu mất vé 50.000 VNĐ.`, label: 'Xác nhận mất vé', url: `/sessions/${selectedSlot.active_session.id}/lost-ticket` });
+    };
+    const performConfirmedAction = () => {
+        if (!confirmation || submitting) return;
+        router.post(confirmation.url, {}, {
+            onSuccess: (page) => {
+                setConfirmation(null);
+                if (!page.props.flash?.error) setSelectedSlot(null);
+            },
+        });
     };
 
     const submitStatusChange = (e) => {
@@ -149,7 +160,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
         if (!selectedSlot) return;
         statusForm.patch(`/parking-slots/${selectedSlot.id}/status`, {
             preserveScroll: true,
-            onSuccess: () => setSelectedSlot(null),
+            onSuccess: (page) => { if (!page.props.flash?.error) setSelectedSlot(null); },
         });
     };
 
@@ -157,16 +168,16 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
 
     return (
         <AppLayout
-            title="Sơ đồ bãi đỗ tương tác"
-            subtitle="Bấm trực tiếp vào ô trống để cho xe vào, hoặc ô đang đỗ để xem chi tiết & xử lý xe ra"
+            title="Sơ đồ bãi đỗ"
+            subtitle="Theo dõi vị trí theo tầng, chọn ô đỗ để xem chi tiết và thao tác."
         >
             {/* Quick summary chips */}
             <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
                 {[
                     { key: 'ALL', label: 'Tất cả vị trí', count: summary.total, tone: 'text-foreground' },
-                    { key: 'AVAILABLE', label: 'Đang trống', count: summary.available, tone: 'text-emerald-600 dark:text-emerald-400' },
-                    { key: 'OCCUPIED', label: 'Có xe', count: summary.occupied, tone: 'text-rose-600 dark:text-rose-400' },
-                    { key: 'RESERVED', label: 'Đặt trước', count: summary.reserved, tone: 'text-amber-600 dark:text-amber-400' },
+                    { key: 'AVAILABLE', label: 'Đang trống', count: summary.available, tone: 'text-success-text ' },
+                    { key: 'OCCUPIED', label: 'Có xe', count: summary.occupied, tone: 'text-danger-text ' },
+                    { key: 'RESERVED', label: 'Đặt trước', count: summary.reserved, tone: 'text-warning-text ' },
                     { key: 'MAINTENANCE', label: 'Bảo trì / khóa', count: summary.maintenance, tone: 'text-muted-foreground' },
                 ].map((item) => {
                     const active = (filters?.status || 'ALL') === item.key;
@@ -175,6 +186,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                             key={item.key}
                             type="button"
                             onClick={() => applyFilter({ status: item.key })}
+                            aria-pressed={active}
                             className={cn(
                                 'rounded-xl border bg-card p-3.5 text-left transition-all hover:shadow-xs cursor-pointer',
                                 active ? 'border-primary ring-1 ring-primary' : 'border-border'
@@ -207,6 +219,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                             size="sm"
                             variant={filters?.floor === floor ? 'default' : 'outline'}
                             onClick={() => applyFilter({ floor })}
+                            aria-pressed={filters?.floor === floor}
                         >
                             Tầng {floor}
                         </Button>
@@ -216,7 +229,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                 <div className="flex items-center gap-3 text-xs">
                     <span className="text-muted-foreground">Công suất đang dùng:</span>
                     <div className="h-2 w-28 overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-rose-500" style={{ width: `${occupancyPct}%` }} />
+                        <div className="h-full rounded-full bg-danger" style={{ width: `${occupancyPct}%` }} />
                     </div>
                     <span className="font-semibold tabular-nums">{occupancyPct}%</span>
                 </div>
@@ -243,6 +256,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
 
                     <div className="flex flex-wrap gap-2">
                         <Select
+                            aria-label="Lọc theo loại phương tiện"
                             className="w-40"
                             value={filters?.vehicle_type || 'ALL'}
                             onChange={(e) => applyFilter({ vehicle_type: e.target.value })}
@@ -275,7 +289,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
             {groupedByZone.length === 0 ? (
                 <Card>
                     <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                        Không tìm thấy vị trí đỗ phù hợp với bộ lọc hiện tại.
+                        <EmptyState title="Không tìm thấy vị trí đỗ" description="Thử chọn tầng khác hoặc xóa bộ lọc để xem các vị trí." />
                     </CardContent>
                 </Card>
             ) : (
@@ -283,14 +297,14 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                     {groupedByZone.map(([zoneTitle, zoneSlots]) => {
                         const freeCount = zoneSlots.filter((s) => s.status === 'AVAILABLE').length;
                         return (
-                            <div key={zoneTitle} className="rounded-2xl border bg-card p-4 sm:p-5">
+                            <div key={zoneTitle} className="rounded-xl border bg-card p-4 sm:p-5">
                                 <div className="mb-4 flex items-center justify-between border-b pb-3">
                                     <div className="flex items-center gap-2.5">
-                                        <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                                        <span className="h-2.5 w-2.5 rounded-full bg-success" />
                                         <h2 className="text-sm font-bold tracking-tight">{zoneTitle}</h2>
                                     </div>
                                     <span className="text-xs text-muted-foreground tabular-nums">
-                                        Trống <strong className="text-emerald-600 dark:text-emerald-400">{freeCount}</strong> / {zoneSlots.length} ô
+                                        Trống <strong className="text-success-text ">{freeCount}</strong> / {zoneSlots.length} ô
                                     </span>
                                 </div>
 
@@ -302,6 +316,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                                                 key={slot.id}
                                                 type="button"
                                                 onClick={() => openSlotModal(slot)}
+                                                aria-label={`${slot.code}, ${SLOT_STATUS_LABELS[slot.status]}${slot.active_session ? `, xe ${slot.active_session.vehicle.plate_number}` : ""}`}
                                                 className={cn(
                                                     'flex min-h-[124px] flex-col justify-between rounded-xl border p-3.5 text-left transition-all cursor-pointer',
                                                     style.card
@@ -310,7 +325,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                                                 <div className="flex items-start justify-between gap-2">
                                                     <div>
                                                         <div className="text-sm font-bold text-foreground">{slot.code}</div>
-                                                        <div className="text-[11px] text-muted-foreground">
+                                                        <div className="text-xs text-muted-foreground">
                                                             {VEHICLE_TYPE_LABELS[slot.vehicle_type]}
                                                         </div>
                                                     </div>
@@ -320,22 +335,22 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                                                 </div>
 
                                                 {slot.active_session ? (
-                                                    <div className="my-2 rounded-md bg-background/90 px-2 py-1.5 shadow-2xs ring-1 ring-rose-200 dark:ring-rose-900/60">
-                                                        <div className="truncate text-xs font-bold tracking-wide text-rose-600 dark:text-rose-400">
+                                                    <div className="my-2 rounded-md bg-background/90 px-2 py-1.5 shadow-2xs ring-1 ring-danger-border ">
+                                                        <div className="truncate text-xs font-bold tracking-wide text-danger-text ">
                                                             {slot.active_session.vehicle.plate_number}
                                                         </div>
-                                                        <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                                                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
                                                             <Clock className="h-3 w-3" />
                                                             {formatDuration(slot.active_session.entry_at)}
                                                         </div>
                                                     </div>
                                                 ) : (
-                                                    <div className="my-2 text-[11px] text-muted-foreground">
+                                                    <div className="my-2 text-xs text-muted-foreground">
                                                         {slot.status === 'AVAILABLE' ? 'Bấm để nhận xe' : 'Bấm để tùy chỉnh'}
                                                     </div>
                                                 )}
 
-                                                <Badge variant={style.badge} className="w-fit text-[10px]">
+                                                <Badge variant={style.badge} className="w-fit text-xs">
                                                     {SLOT_STATUS_LABELS[slot.status] || slot.status}
                                                 </Badge>
                                             </button>
@@ -343,8 +358,8 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                                     })}
                                 </div>
 
-                                <div className="mt-4 flex items-center justify-center rounded-lg border border-dashed bg-muted/40 py-1.5 text-[10px] font-semibold tracking-[0.25em] text-muted-foreground">
-                                    LỐI DI CHUYỂN XE · {zoneTitle.toUpperCase()}
+                                <div className="mt-4 flex items-center justify-center rounded-lg border border-dashed bg-muted/40 py-1.5 text-xs font-semibold tracking-normal text-muted-foreground">
+                                    Lối di chuyển xe · {zoneTitle}
                                 </div>
                             </div>
                         );
@@ -393,7 +408,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                                         </div>
                                         <div className="flex justify-between border-t pt-2 text-base font-semibold">
                                             <span>Phí tạm tính</span>
-                                            <span className="text-rose-600 dark:text-rose-400 tabular-nums">
+                                            <span className="text-danger-text tabular-nums">
                                                 {formatCurrency(selectedSlot.active_session.estimated_fee)}
                                             </span>
                                         </div>
@@ -443,15 +458,13 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                                         <Label htmlFor="quick-plate">Biển số xe *</Label>
                                         <Input
                                             id="quick-plate"
+                                            error={entryForm.errors.plate_number}
                                             autoFocus
                                             placeholder="VD: 30A-99999"
                                             value={entryForm.data.plate_number}
                                             onChange={(e) => entryForm.setData('plate_number', e.target.value.toUpperCase())}
                                             required
                                         />
-                                        {entryForm.errors.plate_number && (
-                                            <p className="text-xs text-rose-600">{entryForm.errors.plate_number}</p>
-                                        )}
                                     </div>
 
                                     <div className="grid grid-cols-2 gap-3">
@@ -459,6 +472,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                                             <Label htmlFor="quick-owner">Tên khách</Label>
                                             <Input
                                                 id="quick-owner"
+                                            error={entryForm.errors.owner_name}
                                                 placeholder="Tùy chọn"
                                                 value={entryForm.data.owner_name}
                                                 onChange={(e) => entryForm.setData('owner_name', e.target.value)}
@@ -468,6 +482,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                                             <Label htmlFor="quick-phone">Số điện thoại</Label>
                                             <Input
                                                 id="quick-phone"
+                                            error={entryForm.errors.phone}
                                                 placeholder="Tùy chọn"
                                                 value={entryForm.data.phone}
                                                 onChange={(e) => entryForm.setData('phone', e.target.value)}
@@ -475,6 +490,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                                         </div>
                                     </div>
 
+                                    {(entryForm.errors.slot_id || entryForm.errors.vehicle_type) && <p role="alert" className="text-sm text-danger-text">{entryForm.errors.slot_id || entryForm.errors.vehicle_type}</p>}
                                     <DialogFooter>
                                         <Button type="button" variant="outline" onClick={() => setSelectedSlot(null)}>
                                             Hủy
@@ -492,8 +508,10 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                                         <Wrench className="h-3.5 w-3.5" />
                                         <span>Hoặc đổi trạng thái vận hành của ô đỗ</span>
                                     </div>
+                                    {statusForm.errors.status && <p role="alert" className="text-xs text-danger-text">{statusForm.errors.status}</p>}
                                     <div className="flex gap-2">
                                         <Select
+                                            aria-label="Trạng thái vận hành của vị trí"
                                             value={statusForm.data.status}
                                             onChange={(e) => statusForm.setData('status', e.target.value)}
                                         >
@@ -525,6 +543,7 @@ export default function ParkingSlotsIndex({ slots, floors, summary, filters }) {
                 mode="ticket"
                 data={ticketData}
             />
+            <ConfirmDialog action={confirmation} onClose={() => setConfirmation(null)} onConfirm={performConfirmedAction} />
         </AppLayout>
     );
 }

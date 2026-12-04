@@ -1,3 +1,6 @@
+import { ConfirmDialog } from '@/Components/ConfirmDialog';
+import { useInterface } from '@/Components/InterfaceProvider';
+import { EmptyState } from '@/Components/EmptyState';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import {
@@ -42,6 +45,8 @@ const VEHICLE_CHIPS = [
 ];
 
 export default function SessionsIndex({ sessions, availableSlots, filters, lostTicketSurcharge = 50000 }) {
+    const [confirmation, setConfirmation] = useState(null);
+    const { submitting } = useInterface();
     const [search, setSearch] = useState(filters?.search || '');
     const [exitSession, setExitSession] = useState(null);
     const [ticketData, setTicketData] = useState(null);
@@ -85,7 +90,12 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
         e.preventDefault();
         post('/sessions/entry', {
             preserveScroll: true,
-            onSuccess: () => reset('plate_number', 'owner_name', 'phone', 'slot_id'),
+            onSuccess: (page) => {
+                if (page.props.flash?.error) return;
+                reset('plate_number', 'owner_name', 'phone');
+                const nextSlot = page.props.availableSlots?.find((slot) => slot.vehicle_type === data.vehicle_type);
+                setData('slot_id', nextSlot ? String(nextSlot.id) : '');
+            },
         });
     };
 
@@ -101,26 +111,34 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
     };
 
     const confirmExit = () => {
-        if (!exitSession) return;
-        router.post(`/sessions/${exitSession.id}/exit`, {}, { onSuccess: () => setExitSession(null) });
+        if (!exitSession || submitting) return;
+        router.post(`/sessions/${exitSession.id}/exit`, {}, {
+            onSuccess: (page) => { if (!page.props.flash?.error) setExitSession(null); },
+        });
     };
 
     const cancelSession = () => {
         if (!exitSession) return;
-        if (!window.confirm(`Hủy phiên gửi của xe ${exitSession.vehicle?.plate_number} (phí = 0 VNĐ)?`)) return;
-        router.post(`/sessions/${exitSession.id}/cancel`, {}, { onSuccess: () => setExitSession(null) });
+        setConfirmation({ title: 'Hủy phiên gửi xe?', description: `Phiên của xe ${exitSession.vehicle?.plate_number} sẽ được chốt với phí 0 VNĐ và giải phóng vị trí đỗ.`, label: 'Xác nhận hủy phiên', url: `/sessions/${exitSession.id}/cancel` });
     };
-
     const markLostTicket = () => {
         if (!exitSession) return;
-        if (!window.confirm(`Áp dụng phụ thu mất vé (+${formatCurrency(lostTicketSurcharge)}) cho xe ${exitSession.vehicle?.plate_number}?`)) return;
-        router.post(`/sessions/${exitSession.id}/lost-ticket`, {}, { onSuccess: () => setExitSession(null) });
+        setConfirmation({ title: 'Xác nhận mất vé?', description: `Xe ${exitSession.vehicle?.plate_number} sẽ được cho ra bãi. Phí gửi xe cộng thêm ${formatCurrency(lostTicketSurcharge)} phụ thu mất vé.`, label: 'Xác nhận mất vé', url: `/sessions/${exitSession.id}/lost-ticket` });
+    };
+    const performConfirmedAction = () => {
+        if (!confirmation || submitting) return;
+        router.post(confirmation.url, {}, {
+            onSuccess: (page) => {
+                setConfirmation(null);
+                if (!page.props.flash?.error) setExitSession(null);
+            },
+        });
     };
 
     return (
         <AppLayout
             title="Cổng kiểm soát Xe vào / ra"
-            subtitle="Ghi nhận lượt xe vào theo vị trí tương thích, in vé hoặc chốt phí khi xe ra"
+            subtitle="Ghi nhận xe vào bãi, theo dõi phiên gửi và xử lý xe ra."
         >
             <div className="grid gap-6 lg:grid-cols-12">
                 {/* Left: Fast Gate Entry Form */}
@@ -128,10 +146,10 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                     <CardHeader>
                         <div className="flex items-center justify-between">
                             <CardTitle className="flex items-center gap-2">
-                                <ArrowDownLeft className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                                <ArrowDownLeft className="h-4 w-4 text-success-text " />
                                 Ghi nhận xe vào bãi
                             </CardTitle>
-                            <kbd className="rounded border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                            <kbd className="rounded border bg-muted px-1.5 py-0.5 text-xs font-semibold text-muted-foreground">
                                 F2
                             </kbd>
                         </div>
@@ -146,13 +164,13 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                                 <Input
                                     ref={plateInputRef}
                                     id="plate_number"
+                                    error={errors.plate_number}
                                     placeholder="VD: 30A-12345"
                                     className="text-base font-semibold tracking-wider"
                                     value={data.plate_number}
                                     onChange={(e) => setData('plate_number', e.target.value.toUpperCase())}
                                     required
                                 />
-                                {errors.plate_number && <p className="text-xs text-rose-600">{errors.plate_number}</p>}
                             </div>
 
                             <div className="space-y-2">
@@ -166,6 +184,8 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                                                 key={chip.type}
                                                 type="button"
                                                 onClick={() => handleVehicleTypeChange(chip.type)}
+                                                disabled={processing}
+                                                aria-pressed={active}
                                                 className={cn(
                                                     'flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-medium transition-all cursor-pointer',
                                                     active
@@ -179,7 +199,7 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                                         );
                                     })}
                                 </div>
-                                {errors.vehicle_type && <p className="text-xs text-rose-600">{errors.vehicle_type}</p>}
+                                {errors.vehicle_type && <p className="text-xs text-danger-text">{errors.vehicle_type}</p>}
                             </div>
 
                             <div className="space-y-1.5">
@@ -188,6 +208,8 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                                 </Label>
                                 <Select
                                     id="slot_id"
+                                    aria-invalid={Boolean(errors.slot_id)}
+                                    aria-describedby={errors.slot_id ? "slot-error" : undefined}
                                     value={data.slot_id}
                                     onChange={(e) => setData('slot_id', e.target.value)}
                                     required
@@ -201,7 +223,7 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                                         </option>
                                     ))}
                                 </Select>
-                                {errors.slot_id && <p className="text-xs text-rose-600">{errors.slot_id}</p>}
+                                {errors.slot_id && <p id="slot-error" role="alert" className="text-xs text-danger-text">{errors.slot_id}</p>}
                             </div>
 
                             <div className="grid grid-cols-2 gap-3">
@@ -209,6 +231,7 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                                     <Label htmlFor="owner_name">Tên khách</Label>
                                     <Input
                                         id="owner_name"
+                                    error={errors.owner_name}
                                         placeholder="Tùy chọn"
                                         value={data.owner_name}
                                         onChange={(e) => setData('owner_name', e.target.value)}
@@ -218,6 +241,7 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                                     <Label htmlFor="phone">Số ĐT</Label>
                                     <Input
                                         id="phone"
+                                    error={errors.phone}
                                         placeholder="Tùy chọn"
                                         value={data.phone}
                                         onChange={(e) => setData('phone', e.target.value)}
@@ -255,6 +279,7 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                                             size="sm"
                                             variant={active ? 'default' : 'outline'}
                                             onClick={() => applyFilter({ status: tab.key })}
+                                            aria-pressed={active}
                                         >
                                             {tab.label}
                                         </Button>
@@ -296,7 +321,7 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                                 {sessions.data.length === 0 ? (
                                     <TableRow>
                                         <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                                            Không có phiên gửi xe phù hợp.
+                                            <EmptyState title="Không tìm thấy phiên gửi xe" description="Thử biển số khác hoặc thay đổi bộ lọc trạng thái." />
                                         </TableCell>
                                     </TableRow>
                                 ) : (
@@ -343,6 +368,7 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                                                             variant="outline"
                                                             className="h-8 w-8"
                                                             title="In vé gửi xe"
+                                                            aria-label={`In vé xe ${s.vehicle?.plate_number}`}
                                                             onClick={() =>
                                                                 setTicketData({
                                                                     sessionId: s.id,
@@ -411,7 +437,7 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                                 </div>
                                 <div className="flex justify-between border-t pt-3 text-base font-bold">
                                     <span>Phí gửi (10.000 VNĐ/giờ)</span>
-                                    <span className="text-rose-600 dark:text-rose-400 tabular-nums">
+                                    <span className="text-danger-text tabular-nums">
                                         {formatCurrency(exitSession.fee)}
                                     </span>
                                 </div>
@@ -425,7 +451,7 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                                     </Button>
                                     <Button type="button" variant="destructive" size="sm" onClick={markLostTicket}>
                                         <AlertTriangle className="h-3.5 w-3.5" />
-                                        Mất vé (+50k)
+                                        Mất vé (+{formatCurrency(lostTicketSurcharge)})
                                     </Button>
                                 </div>
                                 <div className="flex gap-2">
@@ -448,6 +474,7 @@ export default function SessionsIndex({ sessions, availableSlots, filters, lostT
                 mode="ticket"
                 data={ticketData}
             />
+            <ConfirmDialog action={confirmation} onClose={() => setConfirmation(null)} onConfirm={performConfirmedAction} />
         </AppLayout>
     );
 }
